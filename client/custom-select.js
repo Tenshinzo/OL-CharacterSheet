@@ -97,9 +97,19 @@
       const query = filter.value.trim().toLowerCase();
       list.innerHTML = '';
       items = [];
+      let pendingGroup = null; // optgroup header, added before its first visible option
       Array.from(select.options).forEach((option, index) => {
         if (query && !option.textContent.toLowerCase().includes(query)) return;
         if (query && option.value === '') return;
+        const group = option.parentElement && option.parentElement.tagName === 'OPTGROUP' ? option.parentElement : null;
+        if (group && group !== pendingGroup) {
+          pendingGroup = group;
+          const head = document.createElement('li');
+          head.className = 'cs-group' + (group.className ? ' ' + group.className : '');
+          head.setAttribute('role', 'presentation');
+          head.textContent = group.label;
+          list.appendChild(head);
+        }
         const li = document.createElement('li');
         li.className = 'cs-option';
         li.id = `${id}-cs-opt-${index}`;

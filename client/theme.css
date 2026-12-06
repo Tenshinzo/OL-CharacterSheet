@@ -960,6 +960,24 @@ select option.is-taken {
     border-left: 3px solid transparent;
 }
 
+.cs-group {
+    padding: var(--s2) 0.7rem var(--s1);
+    font-family: var(--font-caps);
+    font-size: var(--text-sm);
+    letter-spacing: 0.04em;
+    color: var(--ink-soft);
+    border-bottom: 1px solid var(--rule-light);
+    cursor: default;
+}
+
+.cs-group:not(:first-child) {
+    margin-top: var(--s2);
+}
+
+.cs-group.is-unmet {
+    color: var(--wax);
+}
+
 .cs-option.is-active {
     background: var(--shade);
     border-left-color: var(--brass);

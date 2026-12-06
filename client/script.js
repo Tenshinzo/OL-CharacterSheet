@@ -6570,6 +6570,12 @@ class CharacterSheetApp {
             sortedFeats = this.sortItemsAlphabetically(availableFeats);
         }
         
+        // Two groups: feats the character can take (at least their next tier) and the rest
+        const availableGroup = document.createElement('optgroup');
+        availableGroup.label = 'Available';
+        const unmetGroup = document.createElement('optgroup');
+        unmetGroup.label = 'Skill Issue';
+        unmetGroup.className = 'is-unmet';
         sortedFeats.forEach(feat => {
             const option = document.createElement('option');
             option.value = feat.name;
@@ -6578,12 +6584,18 @@ class CharacterSheetApp {
             if (state === 'unmet') {
                 option.className = 'is-unmet';
                 option.title = 'Requirements not met';
-            } else if (state === 'maxed') {
+                unmetGroup.appendChild(option);
+                return;
+            }
+            if (state === 'maxed') {
                 option.className = 'is-taken';
                 option.textContent += ' (taken)';
                 option.disabled = true;
             }
-            featSelect.appendChild(option);
+            availableGroup.appendChild(option);
+        });
+        [availableGroup, unmetGroup].forEach(group => {
+            if (group.children.length) featSelect.appendChild(group);
         });
         
         // Add event listener for feat selection
