@@ -12109,11 +12109,27 @@ class CharacterSheetApp {
 
     // Drag an entry by its grip; a line shows where it would be dropped.
     startEquipmentDrag(ev, row) {
-        if (!row || !this.currentCharacter || (ev.button !== undefined && ev.button !== 0)) return;
+        if (!row || !this.currentCharacter) return;
         const list = document.getElementById('equipmentList');
         if (list.classList.contains('is-filtered')) return;
+        this.startRowDrag(ev, row, list, '.equipment-item', (target, after) => {
+            const before = this.currentCharacter.equipment.map(e => e.id).join('|');
+            const next = window.OLEquipment.reorder(this.currentCharacter.equipment, row.dataset.equipmentRow, target.dataset.equipmentRow, after);
+            if (next.map(e => e.id).join('|') === before) return;
+            this.currentCharacter.equipment = next;
+            this.populateEquipment();
+            this.syncEquipmentToRelatedCharacters();
+            this.autoSave();
+        });
+    }
+
+    // Sorting by drag and drop for any list (equipment, favorite actions):
+    // `ev` is the pointerdown on the row's grip; `onDrop(targetRow, after)` is
+    // called when the row is let go over another row of `list`.
+    startRowDrag(ev, row, list, rowSelector, onDrop) {
+        if (!row || !list || (ev.button !== undefined && ev.button !== 0)) return;
         ev.preventDefault();
-        const grip = ev.target.closest('.equipment-grip');
+        const grip = ev.target.closest('[class*="-grip"]') || ev.target;
         grip.setPointerCapture(ev.pointerId);
         row.classList.add('is-dragging');
         list.classList.add('is-sorting');
@@ -12128,7 +12144,7 @@ class CharacterSheetApp {
             if (e.clientY < 70) window.scrollBy(0, -14);
             else if (e.clientY > window.innerHeight - 70) window.scrollBy(0, 14);
             const hit = document.elementFromPoint(e.clientX, e.clientY);
-            const over = hit ? hit.closest('.equipment-item') : null;
+            const over = hit ? hit.closest(rowSelector) : null;
             clearMark();
             target = over && over !== row && list.contains(over) ? over : null;
             if (!target) return;
@@ -12138,24 +12154,18 @@ class CharacterSheetApp {
         };
         const onUp = (e, cancelled) => {
             grip.removeEventListener('pointermove', onMove);
-            grip.removeEventListener('pointerup', onDrop);
+            grip.removeEventListener('pointerup', onLetGo);
             grip.removeEventListener('pointercancel', onCancel);
             clearMark();
             row.classList.remove('is-dragging');
             list.classList.remove('is-sorting');
             if (cancelled || !target) return;
-            const before = this.currentCharacter.equipment.map(e => e.id).join('|');
-            const next = window.OLEquipment.reorder(this.currentCharacter.equipment, row.dataset.equipmentRow, target.dataset.equipmentRow, after);
-            if (next.map(e => e.id).join('|') === before) return;
-            this.currentCharacter.equipment = next;
-            this.populateEquipment();
-            this.syncEquipmentToRelatedCharacters();
-            this.autoSave();
+            onDrop(target, after);
         };
-        const onDrop = (e) => onUp(e, false);
+        const onLetGo = (e) => onUp(e, false);
         const onCancel = (e) => onUp(e, true);
         grip.addEventListener('pointermove', onMove);
-        grip.addEventListener('pointerup', onDrop);
+        grip.addEventListener('pointerup', onLetGo);
         grip.addEventListener('pointercancel', onCancel);
     }
 
@@ -13589,6 +13599,13 @@ class CharacterSheetApp {
         const stepper = document.getElementById('favoriteActionAdvStepper');
         if (!stepper || stepper.dataset.wired) return;
         stepper.dataset.wired = '1';
+        const list = document.getElementById('favoriteActionsList');
+        if (list) {
+            list.addEventListener('pointerdown', (ev) => {
+                const grip = ev.target.closest('.favorite-action-grip');
+                if (grip) this.startFavoriteActionDrag(ev, grip.closest('.favorite-action-item'));
+            });
+        }
         stepper.addEventListener('click', (e) => {
             const btn = e.target.closest('[data-adv-step]');
             if (!btn) return;
@@ -13673,6 +13690,21 @@ class CharacterSheetApp {
         this.autoSave();
     }
 
+    // Sorting by drag and drop (edit mode only: the grip is hidden in view mode).
+    startFavoriteActionDrag(ev, row) {
+        if (!row || !this.currentCharacter) return;
+        const list = document.getElementById('favoriteActionsList');
+        this.startRowDrag(ev, row, list, '.favorite-action-item', (target, after) => {
+            const actions = this.currentCharacter.favoriteActions || [];
+            const before = actions.map(a => a.id).join('|');
+            const next = window.OLEquipment.reorder(actions, row.dataset.actionId, target.dataset.actionId, after);
+            if (next.map(a => a.id).join('|') === before) return;
+            this.currentCharacter.favoriteActions = next;
+            this.populateFavoriteActions();
+            this.autoSave();
+        });
+    }
+
     toggleFavoriteActionEdit(actionId, open) {
         const card = document.querySelector(`.favorite-action-item[data-action-id="${CSS.escape(actionId)}"]`);
         if (!card) return;
@@ -13739,6 +13771,7 @@ class CharacterSheetApp {
                 `<option value="${esc(o.value)}" ${o.value === attribute ? 'selected' : ''}>${esc(o.textContent)}</option>`).join('');
             
             item.innerHTML = `
+                <span class="equipment-grip favorite-action-grip editable-only" title="Drag to sort" aria-hidden="true"><i class="fas fa-grip-vertical"></i></span>
                 <div class="favorite-action-main">
                     <div class="favorite-action-header">
                         <span class="favorite-action-name">${esc(action.name)}</span>

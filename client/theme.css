@@ -1337,20 +1337,24 @@ select option.is-taken {
 }
 
 /* Sorting by drag and drop: the row being moved, and where it would land. */
-.equipment-list.is-sorting {
+.equipment-list.is-sorting,
+.favorite-actions-list.is-sorting {
     cursor: grabbing;
     user-select: none;
 }
 
-.equipment-item.is-dragging {
+.equipment-item.is-dragging,
+.favorite-action-item.is-dragging {
     opacity: 0.45;
 }
 
-.equipment-item.drop-before {
+.equipment-item.drop-before,
+.favorite-action-item.drop-before {
     box-shadow: 0 -3px 0 0 var(--brass);
 }
 
-.equipment-item.drop-after {
+.equipment-item.drop-after,
+.favorite-action-item.drop-after {
     box-shadow: 0 3px 0 0 var(--brass);
 }
 

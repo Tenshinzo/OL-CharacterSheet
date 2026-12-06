@@ -23,6 +23,7 @@ window.OL_CHANGELOG = [
             'Favorite actions have notes, for example where an advantage comes from (Martial Focus, flanking, a deadly weapon).',
             'Set the advantage or disadvantage of a favorite action yourself with the +/- buttons, when adding it or right on the action in edit mode.',
             'Favorite actions can be edited in edit mode: name, attribute, invocation time and notes.',
+            'Sort favorite actions by drag and drop in edit mode; the form for adding one only shows in edit mode.',
             'The Advantages & Disadvantages section in the Effects tab is gone; favorite actions no longer calculate advantage from it.',
             'The Validate Data button is gone; boons and banes are still checked automatically.',
         ],
