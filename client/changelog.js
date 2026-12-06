@@ -21,6 +21,7 @@ window.OL_CHANGELOG = [
         date: '2026-12-06',
         fixes: [
             'The Demoralized bane is now available to characters who can invoke it with Persuasion.',
+            "A GM looking at a player's sheet now also sees that player's own custom boons and banes.",
         ],
     },
     {

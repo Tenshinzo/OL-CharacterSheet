@@ -2168,6 +2168,8 @@ class CharacterSheetApp {
     displayCharacter() {
         if (!this.currentCharacter) return;
         
+        this.ensureSheetCustomEntries();
+        
         // Fill in basic info
         const charNameEl = document.getElementById('charName');
         if (charNameEl) charNameEl.value = this.currentCharacter.name;
@@ -6734,7 +6736,7 @@ class CharacterSheetApp {
         
         // Sort boons alphabetically
         const sortedBoons = this.sortItemsAlphabetically(window.GAME_DATABASE.boons);
-        const sortedCustomBoons = this.customBoons ? this.sortItemsAlphabetically(this.customBoons) : [];
+        const sortedCustomBoons = this.sheetCustomBoons ? this.sortItemsAlphabetically(this.sheetCustomBoons) : [];
         
         // Populate all boon dropdowns
         boonSelects.forEach((boonSelect, index) => {
@@ -6791,7 +6793,7 @@ class CharacterSheetApp {
         
         // Sort banes alphabetically
         const sortedBanes = this.sortItemsAlphabetically(window.GAME_DATABASE.banes);
-        const sortedCustomBanes = this.customBanes ? this.sortItemsAlphabetically(this.customBanes) : [];
+        const sortedCustomBanes = this.sheetCustomBanes ? this.sortItemsAlphabetically(this.sheetCustomBanes) : [];
         
         // Populate all bane dropdowns
         baneSelects.forEach((baneSelect, index) => {
@@ -7081,8 +7083,8 @@ class CharacterSheetApp {
         
         // Check both official and custom boons
         let boon = window.GAME_DATABASE.boons.find(b => b.name === selectedBoonName);
-        if (!boon && this.customBoons) {
-            boon = this.customBoons.find(b => b.name === selectedBoonName);
+        if (!boon && this.sheetCustomBoons) {
+            boon = this.sheetCustomBoons.find(b => b.name === selectedBoonName);
         }
         if (!boon) return;
         
@@ -7127,8 +7129,8 @@ class CharacterSheetApp {
         
         // Check both official and custom banes
         let bane = window.GAME_DATABASE.banes.find(b => b.name === selectedBaneName);
-        if (!bane && this.customBanes) {
-            bane = this.customBanes.find(b => b.name === selectedBaneName);
+        if (!bane && this.sheetCustomBanes) {
+            bane = this.sheetCustomBanes.find(b => b.name === selectedBaneName);
         }
         if (!bane) return;
         
@@ -7447,8 +7449,8 @@ class CharacterSheetApp {
         
         // Find boon in database or custom boons
         let foundBoon = window.GAME_DATABASE.boons.find(b => b.name === boonName);
-        if (!foundBoon && this.customBoons) {
-            foundBoon = this.customBoons.find(b => b.name === boonName);
+        if (!foundBoon && this.sheetCustomBoons) {
+            foundBoon = this.sheetCustomBoons.find(b => b.name === boonName);
         }
         if (!foundBoon) {
             this.showNotification('Selected boon not found in database or custom boons.', 'error');
@@ -7727,8 +7729,8 @@ class CharacterSheetApp {
         
         // Find bane in database or custom banes
         let foundBane = window.GAME_DATABASE.banes.find(b => b.name === baneName);
-        if (!foundBane && this.customBanes) {
-            foundBane = this.customBanes.find(b => b.name === baneName);
+        if (!foundBane && this.sheetCustomBanes) {
+            foundBane = this.sheetCustomBanes.find(b => b.name === baneName);
         }
         if (!foundBane) {
             this.showNotification('Selected bane not found in database or custom banes.', 'error');
@@ -8444,8 +8446,8 @@ class CharacterSheetApp {
             
             // Check both database and custom boons
             let foundBoon = window.GAME_DATABASE.boons.find(b => b.name === boon.name);
-            if (!foundBoon && this.customBoons) {
-                foundBoon = this.customBoons.find(b => b.name === boon.name);
+            if (!foundBoon && this.sheetCustomBoons) {
+                foundBoon = this.sheetCustomBoons.find(b => b.name === boon.name);
             }
             
             item.innerHTML = `
@@ -8528,8 +8530,8 @@ class CharacterSheetApp {
             
             // Check both database and custom banes
             let foundBane = window.GAME_DATABASE.banes.find(b => b.name === bane.name);
-            if (!foundBane && this.customBanes) {
-                foundBane = this.customBanes.find(b => b.name === bane.name);
+            if (!foundBane && this.sheetCustomBanes) {
+                foundBane = this.sheetCustomBanes.find(b => b.name === bane.name);
             }
             
             // Special handling for Fatigued bane with level dropdown
@@ -10858,6 +10860,53 @@ class CharacterSheetApp {
         }
     }
 
+    // === OWNER'S CUSTOM BOONS & BANES ON GM-VISIBLE SHEETS ===
+    // Custom boons/banes are stored per user. On a sheet the user only sees as GM,
+    // the sheet lists the owner's custom entries (then the GM's own, by name).
+    // Editing the custom lists (saveCustomBoon & co.) always works on this.customBoons/Banes.
+    get sheetCustomBoons() {
+        return this.sheetCustomList('customBoons', this.customBoons);
+    }
+
+    get sheetCustomBanes() {
+        return this.sheetCustomList('customBanes', this.customBanes);
+    }
+
+    sheetCustomList(kind, own) {
+        const ownList = Array.isArray(own) ? own : [];
+        const c = this.currentCharacter;
+        if (!c || this.getCharacterAccess(c.id) !== 'gm') return ownList;
+        const entry = this.ownerCustomEntries && this.ownerCustomEntries[c.id];
+        if (!entry || !entry[kind].length) return ownList;
+        const ownerNames = new Set(entry[kind].map(e => e.name));
+        return [...entry[kind], ...ownList.filter(e => !ownerNames.has(e.name))];
+    }
+
+    ensureSheetCustomEntries() {
+        const c = this.currentCharacter;
+        if (!c || this.getCharacterAccess(c.id) !== 'gm') return;
+        const api = window.OLCloud && window.OLCloud.characters && window.OLCloud.characters.customEntries;
+        if (!api) return;
+        this.ownerCustomEntries = this.ownerCustomEntries || {};
+        this.ownerCustomRequests = this.ownerCustomRequests || {};
+        if (this.ownerCustomEntries[c.id] || this.ownerCustomRequests[c.id]) return;
+        const id = c.id;
+        this.ownerCustomRequests[id] = api(id)
+            .then(data => {
+                this.ownerCustomEntries[id] = {
+                    customBoons: this.normalizeCustomEntries(data && data.customBoons),
+                    customBanes: this.normalizeCustomEntries(data && data.customBanes),
+                };
+                if (this.currentCharacter && this.currentCharacter.id === id) {
+                    this.populateAvailableBoonsAndBanes();
+                    this.populateBoons();
+                    this.populateBanes();
+                }
+            })
+            .catch(error => console.warn('Could not load the owner\'s custom boons/banes:', error))
+            .finally(() => { delete this.ownerCustomRequests[id]; });
+    }
+
     async loadFromServer() {
         const C = window.OLCloud;
         const [list, data] = await Promise.all([C.characters.list(), C.userData.get()]);
@@ -10875,6 +10924,7 @@ class CharacterSheetApp {
     /** Re-fetch everything and reconcile in place (used after group changes / reconnects). */
     async refreshFromServer() {
         if (!this.cloud.ready) return;
+        this.ownerCustomEntries = {}; // players may have changed their custom boons/banes
         try {
             const list = await window.OLCloud.characters.list();
             const incoming = [...(list.characters || []), ...(list.gmCharacters || [])];
@@ -12807,8 +12857,8 @@ class CharacterSheetApp {
         
         // Combine official and custom banes
         const allBanes = [...window.GAME_DATABASE.banes];
-        if (this.customBanes && this.customBanes.length > 0) {
-            allBanes.push(...this.customBanes);
+        if (this.sheetCustomBanes && this.sheetCustomBanes.length > 0) {
+            allBanes.push(...this.sheetCustomBanes);
         }
         const sortedBanes = this.sortItemsAlphabetically(allBanes);
         
@@ -12847,8 +12897,8 @@ class CharacterSheetApp {
         
         // Combine official and custom banes
         const allBanes = [...window.GAME_DATABASE.banes];
-        if (this.customBanes && this.customBanes.length > 0) {
-            allBanes.push(...this.customBanes);
+        if (this.sheetCustomBanes && this.sheetCustomBanes.length > 0) {
+            allBanes.push(...this.sheetCustomBanes);
         }
         const sortedBanes = this.sortItemsAlphabetically(allBanes);
         
@@ -12875,8 +12925,8 @@ class CharacterSheetApp {
         
         // Combine official and custom boons
         const allBoons = [...window.GAME_DATABASE.boons];
-        if (this.customBoons && this.customBoons.length > 0) {
-            allBoons.push(...this.customBoons);
+        if (this.sheetCustomBoons && this.sheetCustomBoons.length > 0) {
+            allBoons.push(...this.sheetCustomBoons);
         }
         const sortedBoons = this.sortItemsAlphabetically(allBoons);
         
@@ -12912,8 +12962,8 @@ class CharacterSheetApp {
         
         // Combine official and custom boons
         const allBoons = [...window.GAME_DATABASE.boons];
-        if (this.customBoons && this.customBoons.length > 0) {
-            allBoons.push(...this.customBoons);
+        if (this.sheetCustomBoons && this.sheetCustomBoons.length > 0) {
+            allBoons.push(...this.sheetCustomBoons);
         }
         const sortedBoons = this.sortItemsAlphabetically(allBoons);
         
@@ -12947,8 +12997,8 @@ class CharacterSheetApp {
         
         // Combine official and custom banes
         const allBanes = [...window.GAME_DATABASE.banes];
-        if (this.customBanes && this.customBanes.length > 0) {
-            allBanes.push(...this.customBanes);
+        if (this.sheetCustomBanes && this.sheetCustomBanes.length > 0) {
+            allBanes.push(...this.sheetCustomBanes);
         }
         const sortedBanes = this.sortItemsAlphabetically(allBanes);
         
@@ -12987,8 +13037,8 @@ class CharacterSheetApp {
         
         // Find the selected bane in database or custom banes
         let selectedBane = window.GAME_DATABASE.banes.find(bane => bane.name === selectedBaneName);
-        if (!selectedBane && this.customBanes) {
-            selectedBane = this.customBanes.find(bane => bane.name === selectedBaneName);
+        if (!selectedBane && this.sheetCustomBanes) {
+            selectedBane = this.sheetCustomBanes.find(bane => bane.name === selectedBaneName);
         }
         
         if (selectedBane && selectedBane.powerLevels) {
@@ -13024,8 +13074,8 @@ class CharacterSheetApp {
         
         // Find the selected boon in database or custom boons
         let selectedBoon = window.GAME_DATABASE.boons.find(boon => boon.name === selectedBoonName);
-        if (!selectedBoon && this.customBoons) {
-            selectedBoon = this.customBoons.find(boon => boon.name === selectedBoonName);
+        if (!selectedBoon && this.sheetCustomBoons) {
+            selectedBoon = this.sheetCustomBoons.find(boon => boon.name === selectedBoonName);
         }
         
         if (selectedBoon && selectedBoon.powerLevels) {
@@ -13061,8 +13111,8 @@ class CharacterSheetApp {
         
         // Find the selected boon in database or custom boons
         let selectedBoon = window.GAME_DATABASE.boons.find(boon => boon.name === selectedBoonName);
-        if (!selectedBoon && this.customBoons) {
-            selectedBoon = this.customBoons.find(boon => boon.name === selectedBoonName);
+        if (!selectedBoon && this.sheetCustomBoons) {
+            selectedBoon = this.sheetCustomBoons.find(boon => boon.name === selectedBoonName);
         }
         
         if (selectedBoon && selectedBoon.powerLevels) {
@@ -14100,8 +14150,8 @@ class CharacterSheetApp {
         
         // Combine official and custom boons
         const allBoons = [...window.GAME_DATABASE.boons];
-        if (this.customBoons && this.customBoons.length > 0) {
-            allBoons.push(...this.customBoons);
+        if (this.sheetCustomBoons && this.sheetCustomBoons.length > 0) {
+            allBoons.push(...this.sheetCustomBoons);
         }
         
         allBoons.forEach(boon => {
@@ -14150,8 +14200,8 @@ class CharacterSheetApp {
             boonAccessFeats.forEach(feat => {
                 // Check both official and custom boons
                 let selectedBoon = window.GAME_DATABASE.boons.find(boon => boon.name === feat.customDetails);
-                if (!selectedBoon && this.customBoons) {
-                    selectedBoon = this.customBoons.find(boon => boon.name === feat.customDetails);
+                if (!selectedBoon && this.sheetCustomBoons) {
+                    selectedBoon = this.sheetCustomBoons.find(boon => boon.name === feat.customDetails);
                 }
                 if (selectedBoon) {
                     // Create a modified boon with the appropriate power level based on feat tier
@@ -14190,8 +14240,8 @@ class CharacterSheetApp {
         
         // Combine official and custom banes
         const allBanes = [...window.GAME_DATABASE.banes];
-        if (this.customBanes && this.customBanes.length > 0) {
-            allBanes.push(...this.customBanes);
+        if (this.sheetCustomBanes && this.sheetCustomBanes.length > 0) {
+            allBanes.push(...this.sheetCustomBanes);
         }
         
         // Add database and custom banes based on character attributes
@@ -14248,8 +14298,8 @@ class CharacterSheetApp {
                     if (typeof baneName === 'string' && baneName.trim() !== '') {
                         // Find the bane in database or custom banes
                         let foundBane = window.GAME_DATABASE.banes.find(b => b.name === baneName);
-                        if (!foundBane && this.customBanes) {
-                            foundBane = this.customBanes.find(b => b.name === baneName);
+                        if (!foundBane && this.sheetCustomBanes) {
+                            foundBane = this.sheetCustomBanes.find(b => b.name === baneName);
                         }
                         
                         if (foundBane) {
