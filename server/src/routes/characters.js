@@ -81,6 +81,24 @@ export default async function characterRoutes(app) {
     return { character: { ...rowToEntry(row), access: level } };
   });
 
+  /**
+   * The owner's custom boons and banes, for everyone who may see the character
+   * (owner and the GMs of its groups): a GM needs them to show the player's sheet.
+   */
+  app.get('/characters/:id/custom-entries', auth, async (request) => {
+    const id = checkId(request.params.id);
+    const level = await accessLevel(request.user.id, id);
+    if (!level) throw notFound('Character not found');
+    const ch = await one('SELECT owner_id FROM characters WHERE id = ?', [id]);
+    const rows = await query(
+      "SELECT kind, data FROM user_data WHERE user_id = ? AND kind IN ('customBoons', 'customBanes')",
+      [ch.owner_id],
+    );
+    const out = { ownerId: ch.owner_id, customBoons: [], customBanes: [] };
+    for (const r of rows) out[r.kind] = typeof r.data === 'string' ? JSON.parse(r.data) : r.data;
+    return out;
+  });
+
   /** Create or replace one character (idempotent on id). */
   app.put('/characters/:id', auth, async (request, reply) => {
     const id = checkId(request.params.id);
