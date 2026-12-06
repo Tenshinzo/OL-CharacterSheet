@@ -17,6 +17,16 @@
  */
 window.OL_CHANGELOG = [
     {
+        version: '1.14.1',
+        date: '2026-12-06',
+        fixes: [
+            'GM and player no longer send each other the same change back and forth, and the "updated this sheet" message is gone; the GM is told when the player answers an attack.',
+            'The legend points row keeps its width, so nothing shifts when the number changes.',
+            'The + and − buttons show their sign exactly in the middle.',
+        ],
+        features: [],
+    },
+    {
         version: '1.14.0',
         date: '2026-12-06',
         features: [
