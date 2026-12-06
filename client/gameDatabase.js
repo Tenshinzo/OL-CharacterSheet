@@ -830,7 +830,7 @@ const GAME_DATABASE = {
         {
             name: "Demoralized",
             powerLevels: [3, 6, 8],
-            attributes: ["agility", "energy", "entropy", "influence", "might", "persuation", "presence"],
+            attributes: ["agility", "energy", "entropy", "influence", "might", "persuasion", "presence"],
             defenseTargets: {
                 agility: "resolve",
                 energy: "resolve",

@@ -79,6 +79,7 @@
     put: (character) => api('PUT', '/characters/' + encodeURIComponent(character.id), { character }),
     batch: (list) => api('POST', '/characters/batch', { characters: list }),
     remove: (id) => api('DELETE', '/characters/' + encodeURIComponent(id)),
+    customEntries: (id) => api('GET', '/characters/' + encodeURIComponent(id) + '/custom-entries'),
   };
 
   const userData = {

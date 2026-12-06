@@ -168,7 +168,10 @@
             <header class="character-header">
                 <button id="backToMainBtn" class="btn btn-secondary view-mode-btn"><i class="fas fa-arrow-left"></i> Overview</button>
                 <div class="character-title">
-                    <h2 id="sheetCharName">Character Name</h2>
+                    <div class="character-name-line">
+                        <h2 id="sheetCharName">Character Name</h2>
+                        <nav id="sheetFormSwitch" class="form-switch" aria-label="Alternate forms" style="display: none;"></nav>
+                    </div>
                     <div class="character-archetype" id="sheetCharArchetype">Archetype</div>
                 </div>
                 <div class="character-meta">
@@ -1250,6 +1253,7 @@
                                     <select id="featTierSelect"><option value="">Choose tier...</option></select>
                                 </div>
                             </div>
+                            <p id="featRequirementWarning" class="alert alert--error feat-requirement-warning" role="status" style="display: none;"></p>
                             <div class="feat-sort-buttons form-inline">
                                 <span class="field-label">Sort list</span>
                                 <button class="btn btn-small btn-secondary" onclick="window.app.populateFeatsDropdown('name')">By Name</button>
@@ -1632,6 +1636,7 @@
     <script src="feedback-ui.js"></script>
     <script src="changelog.js"></script>
     <script src="changelog-ui.js"></script>
+    <script src="custom-select.js"></script>
     <script src="script.js"></script>
 </body>
 </html>
