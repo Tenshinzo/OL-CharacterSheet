@@ -6573,7 +6573,6 @@ class CharacterSheetApp {
             option.textContent = `[${feat.cost}] ${feat.name}`;
             if (state === 'unmet') {
                 option.className = 'is-unmet';
-                option.textContent += ' ✕';
                 option.title = 'Requirements not met';
             } else if (state === 'maxed') {
                 option.className = 'is-taken';
@@ -6674,6 +6673,11 @@ class CharacterSheetApp {
 
     // Red warning under the feat selection: why the selected feat/tier cannot be taken
     updateFeatRequirementWarning() {
+        ['featSelect', 'featTierSelect'].forEach(id => {
+            const select = document.getElementById(id);
+            const chosen = select && select.options[select.selectedIndex];
+            if (select) select.classList.toggle('is-unmet', !!(chosen && chosen.classList.contains('is-unmet')));
+        });
         const warning = document.getElementById('featRequirementWarning');
         if (!warning) return;
         const featName = document.getElementById('featSelect')?.value;
@@ -7171,7 +7175,7 @@ class CharacterSheetApp {
             // Unmet tiers stay selectable so the warning can say what is missing
             if (!meetsRequirements && !this.currentCharacter.manualSettings) {
                 option.className = 'is-unmet';
-                option.textContent += ' ✕ (requirements not met)';
+                option.title = 'Requirements not met';
             }
             
             tierSelect.appendChild(option);
@@ -7199,6 +7203,7 @@ class CharacterSheetApp {
             this.onTierSelectionChange();
         } else {
             tierSelect.disabled = false;
+            this.onTierSelectionChange(); // no tier chosen yet: reset cost and the add button
         }
         
         // Add event listener for tier selection

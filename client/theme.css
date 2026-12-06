@@ -838,8 +838,14 @@ input[type="checkbox"] + label,
 }
 
 /* Options in a select whose requirements are not met: subtle red, still selectable. */
-select option.is-unmet {
+select option.is-unmet,
+select.is-unmet {
     color: var(--wax);
+}
+
+/* the other options of a red select keep the normal ink */
+select.is-unmet option:not(.is-unmet) {
+    color: var(--ink);
 }
 
 select option.is-taken {
