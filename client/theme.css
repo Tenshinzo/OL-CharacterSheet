@@ -739,6 +739,13 @@ input[type="checkbox"] + label,
     border-color: var(--wax-dark);
 }
 
+/* Steppers use the icon font, whose minus and plus sit exactly in the middle
+   (the text font's glyphs ride high and to one side). */
+.attr-btn > .fas {
+    font-size: 0.68rem;
+    line-height: 1;
+}
+
 .attr-btn:hover:not(:disabled) {
     color: var(--ink);
     background: var(--surface-strong);

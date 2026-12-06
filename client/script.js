@@ -11562,6 +11562,10 @@ class CharacterSheetApp {
         // array to localStorage we diff against the last known server state and
         // queue only the characters that actually changed.
         if (!this.cloud.ready) return;
+        // Re-rendering a change that came from the server (refreshOpenSheet)
+        // must not send it straight back: that echo made GM and player trade
+        // updates and "updated this sheet" messages without end.
+        if (this.cloud.applyingRemote) return;
         try {
             const seen = new Set();
             for (const character of this.characters) {
@@ -11874,6 +11878,7 @@ class CharacterSheetApp {
         // server: an older server state must not overwrite it (the value would
         // jump back while clicking fast). Our write wins anyway.
         if (local && window.OLCloud.sync.isPending && window.OLCloud.sync.isPending(entry.id)) return;
+        const pendingBefore = local ? (local.pendingAttacks || []).length : 0;
         if (local) {
             if (this.cloud.snapshot.get(entry.id) === json) {
                 this.setCharacterMeta(entry.id, { version: entry.version });
@@ -11893,8 +11898,17 @@ class CharacterSheetApp {
 
         if (this.currentCharacter && this.currentCharacter.id === entry.id) {
             this.refreshOpenSheet();
-            if (!opts.silent && byUserId && byUserId !== this.currentUser?.id) {
-                this.showNotification(`${this.characterMeta[entry.id]?.access === 'gm' ? 'The player' : 'Your GM'} updated this sheet.`, 'info');
+            // No generic "updated this sheet" message: the sheet simply shows
+            // the new state. Only tell the GM when the player answered an attack.
+            const pendingAfter = (local.pendingAttacks || []).length;
+            if (!opts.silent && byUserId && byUserId !== this.currentUser?.id
+                && this.getCharacterAccess(entry.id) === 'gm' && pendingAfter < pendingBefore) {
+                const state = window.OLHitPoints.derive({
+                    baseMaxHP: this.storedBaseMaxHP(local),
+                    totalDamageTaken: local.totalDamageTaken,
+                    lethalDamage: local.lethalDamage,
+                });
+                this.showNotification(`${local.name || 'The player'} answered your attack. ${this.hpSummary(state)}.`, 'info');
             }
         } else if (this.currentCharacter && this.isRelatedToCurrent(local)) {
             // A form/companion/parent changed: derived point budgets may change.

@@ -327,6 +327,11 @@
 
 .legend-track .stat-value {
     font-size: var(--text-lg);
+    /* Same width for 0 / 10 and 10 / 10, so the row never shifts. */
+    min-width: 4.4em;
+    text-align: center;
+    font-variant-numeric: lining-nums tabular-nums;
+    white-space: nowrap;
 }
 
 .defense-note {
