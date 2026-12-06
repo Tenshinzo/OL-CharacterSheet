@@ -257,6 +257,9 @@ class CharacterSheetApp {
             // Attribute validation is now handled by the plus/minus buttons
             // No need for change event listeners on spans
         
+            // Search and filters on the list of options
+            this.setupOptionsFilter();
+
             // Feat selection changes
             const featSelect = document.getElementById('featSelect');
             if (featSelect) {
@@ -861,6 +864,7 @@ class CharacterSheetApp {
             // Populate custom boons and banes grids
             this.populateCustomBoonsGrid();
             this.populateCustomBanesGrid();
+            this.applyOptionsFilter();
         }, 100);
     }
 
@@ -2405,6 +2409,157 @@ class CharacterSheetApp {
         return maxAttribute;
     }
 
+    // === OPTIONS LIST SEARCH & FILTER ===
+
+    // Wire the search field, the attribute filter and the power level filter
+    setupOptionsFilter() {
+        const search = document.getElementById('optionsSearch');
+        const attribute = document.getElementById('optionsAttributeFilter');
+        const power = document.getElementById('optionsPowerFilter');
+        const reset = document.getElementById('optionsFilterReset');
+        if (!search || !attribute || !power) return;
+
+        if (window.OLCustomSelect) {
+            [attribute, power].forEach(select => window.OLCustomSelect.enhance(select));
+        }
+        const syncSelects = () => {
+            if (window.OLCustomSelect) [attribute, power].forEach(select => window.OLCustomSelect.sync(select));
+        };
+
+        let timer = null;
+        search.addEventListener('input', () => {
+            clearTimeout(timer);
+            timer = setTimeout(() => this.applyOptionsFilter(), 120);
+        });
+        attribute.addEventListener('change', () => {
+            // The power level only means something for a chosen attribute
+            power.disabled = !attribute.value;
+            if (!attribute.value) power.value = '';
+            syncSelects();
+            this.applyOptionsFilter();
+        });
+        power.addEventListener('change', () => this.applyOptionsFilter());
+        if (reset) {
+            reset.addEventListener('click', () => {
+                search.value = '';
+                attribute.value = '';
+                power.value = '';
+                power.disabled = true;
+                syncSelects();
+                this.applyOptionsFilter();
+                search.focus();
+            });
+        }
+    }
+
+    // The current search words, attribute and power level
+    getOptionsFilter() {
+        const search = document.getElementById('optionsSearch');
+        const attribute = document.getElementById('optionsAttributeFilter');
+        const power = document.getElementById('optionsPowerFilter');
+        const words = (search ? search.value : '').toLowerCase().split(/\s+/).filter(Boolean);
+        return {
+            words,
+            attribute: attribute ? attribute.value : '',
+            powerLevel: power && attribute && attribute.value ? parseInt(power.value, 10) || 0 : 0
+        };
+    }
+
+    // All text of an option (name, descriptions, effects, requirements) in lower case, without HTML
+    getOptionSearchText(option) {
+        if (option._olText) return option._olText;
+        const parts = [];
+        const collect = (value, key) => {
+            if (key === 'id' || value == null) return;
+            if (typeof value === 'string' || typeof value === 'number') parts.push(String(value));
+            else if (Array.isArray(value)) value.forEach(v => collect(v));
+            else if (typeof value === 'object') Object.entries(value).forEach(([k, v]) => { parts.push(k); collect(v, k); });
+        };
+        collect(option._olOption.item);
+        option._olText = parts.join(' ').replace(/<[^>]*>/g, ' ').toLowerCase();
+        return option._olText;
+    }
+
+    // Does an option use the attribute (boons/banes) or require it (feats), at the power level if one is set?
+    optionMatchesAttribute(type, item, attribute, powerLevel) {
+        const has = list => Array.isArray(list) && list.some(a => String(a).toLowerCase() === attribute);
+        if (type === 'boon' || type === 'bane') {
+            if (!has(item.attributes)) return false;
+            return !powerLevel || (item.powerLevels || []).some(level => level <= powerLevel);
+        }
+        if (type === 'feat') {
+            return Object.values(item.prerequisites || {}).some(prereq =>
+                has(prereq.attributes) && (!powerLevel || (prereq.powerLevel || 0) <= powerLevel));
+        }
+        return false; // perks and flaws have no attributes
+    }
+
+    // Show only the options that match the search and filters; open the categories with matches
+    applyOptionsFilter() {
+        const page = document.getElementById('optionsListPage');
+        if (!page) return;
+        const { words, attribute, powerLevel } = this.getOptionsFilter();
+        const active = words.length > 0 || !!attribute;
+        let total = 0;
+
+        page.querySelectorAll('.option-category').forEach(category => {
+            const header = category.querySelector('.category-header');
+            const content = category.querySelector('.category-content');
+            if (!header || !content) return;
+
+            // Remember which categories were open, to restore them when the filter is cleared
+            if (active && !this.optionsFilterActive) content.dataset.openBeforeFilter = content.style.display !== 'none' ? '1' : '';
+
+            let matches = 0;
+            category.querySelectorAll('.option-item, .custom-entry-card').forEach(option => {
+                if (!option._olOption) return;
+                const { type, item } = option._olOption;
+                const text = this.getOptionSearchText(option);
+                const show = !active || (
+                    words.every(word => text.includes(word)) &&
+                    (!attribute || this.optionMatchesAttribute(type, item, attribute, powerLevel)));
+                option.classList.toggle('is-filtered-out', !show);
+                if (show) matches++;
+            });
+            total += matches;
+
+            let count = header.querySelector('.category-count');
+            if (!count) {
+                count = document.createElement('span');
+                count.className = 'tag category-count';
+                (header.querySelector('h3') || header).appendChild(count);
+            }
+            count.textContent = active ? String(matches) : '';
+            count.style.display = active ? '' : 'none';
+
+            if (active) {
+                category.classList.toggle('is-filtered-out', matches === 0);
+                if (matches > 0) {
+                    content.style.display = 'block';
+                    header.classList.add('expanded');
+                }
+            } else {
+                category.classList.remove('is-filtered-out');
+                if (this.optionsFilterActive) {
+                    const open = content.dataset.openBeforeFilter === '1';
+                    content.style.display = open ? 'block' : 'none';
+                    header.classList.toggle('expanded', open);
+                }
+            }
+        });
+
+        this.optionsFilterActive = active;
+        const summary = document.getElementById('optionsFilterSummary');
+        if (summary) {
+            summary.style.display = active ? 'block' : 'none';
+            summary.textContent = total === 0
+                ? 'No options match your search.'
+                : `${total} ${total === 1 ? 'option matches' : 'options match'} your search.`;
+        }
+        const reset = document.getElementById('optionsFilterReset');
+        if (reset) reset.style.display = active ? '' : 'none';
+    }
+
     // Toggle category expansion for Options List page
     toggleCategoryList(categoryName) {
         const content = document.getElementById(`${categoryName}Content`);
@@ -2580,6 +2735,7 @@ class CharacterSheetApp {
     createBoonOptionElementList(boon) {
         const div = document.createElement('div');
         div.className = 'option-item boon-item';
+        div._olOption = { type: 'boon', item: boon };
         div.onclick = () => this.toggleOptionDetailsList(div, 'boon');
         
         const attributes = boon.attributes.map(attr => attr.charAt(0).toUpperCase() + attr.slice(1)).join(', ');
@@ -2631,6 +2787,7 @@ class CharacterSheetApp {
     createBaneOptionElementList(bane) {
         const div = document.createElement('div');
         div.className = 'option-item bane-item';
+        div._olOption = { type: 'bane', item: bane };
         div.onclick = () => this.toggleOptionDetailsList(div, 'bane');
         
         const attributes = bane.attributes.map(attr => attr.charAt(0).toUpperCase() + attr.slice(1)).join(', ');
@@ -2686,6 +2843,7 @@ class CharacterSheetApp {
     createFeatOptionElementList(feat) {
         const div = document.createElement('div');
         div.className = 'option-item feat-item';
+        div._olOption = { type: 'feat', item: feat };
         div.onclick = () => this.toggleOptionDetailsList(div, 'feat');
         
         div.innerHTML = `
@@ -2771,6 +2929,7 @@ class CharacterSheetApp {
     createPerkOptionElementList(perk) {
         const div = document.createElement('div');
         div.className = 'option-item perk-item';
+        div._olOption = { type: 'perk', item: perk };
         div.onclick = () => this.toggleOptionDetailsList(div, 'perk');
         
         div.innerHTML = `
@@ -2791,6 +2950,7 @@ class CharacterSheetApp {
     createFlawOptionElementList(flaw) {
         const div = document.createElement('div');
         div.className = 'option-item flaw-item';
+        div._olOption = { type: 'flaw', item: flaw };
         div.onclick = () => this.toggleOptionDetailsList(div, 'flaw');
         
         div.innerHTML = `
@@ -11763,6 +11923,7 @@ class CharacterSheetApp {
         this.customBoons.forEach(boon => {
             const card = document.createElement('div');
             card.className = 'custom-entry-card';
+            card._olOption = { type: 'boon', item: boon };
             card.innerHTML = `
                 <div class="custom-entry-main">
                     <div class="custom-entry-title">${boon.name}</div>
@@ -11785,6 +11946,7 @@ class CharacterSheetApp {
             `;
             grid.appendChild(card);
         });
+        if (this.optionsFilterActive) this.applyOptionsFilter();
     }
 
     // Populate custom banes grid in Options List page
@@ -11802,6 +11964,7 @@ class CharacterSheetApp {
         this.customBanes.forEach(bane => {
             const card = document.createElement('div');
             card.className = 'custom-entry-card';
+            card._olOption = { type: 'bane', item: bane };
             card.innerHTML = `
                 <div class="custom-entry-main">
                     <div class="custom-entry-title">${bane.name}</div>
@@ -11824,6 +11987,7 @@ class CharacterSheetApp {
             `;
             grid.appendChild(card);
         });
+        if (this.optionsFilterActive) this.applyOptionsFilter();
     }
 
     // Export custom boons and banes as file

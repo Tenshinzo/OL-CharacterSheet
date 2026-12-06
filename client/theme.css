@@ -418,6 +418,26 @@ input[type="search"] {
     -webkit-appearance: none;
 }
 
+/* Search field: a text input with a magnifier inside on the left. */
+.search-field {
+    position: relative;
+    min-width: 0;
+}
+
+.search-field > i {
+    position: absolute;
+    top: 50%;
+    left: 0.65rem;
+    transform: translateY(-50%);
+    color: var(--ink-faint);
+    pointer-events: none;
+}
+
+.search-field > input {
+    width: 100%;
+    padding-left: 2rem;
+}
+
 /* Help text under a control. */
 :where(input, select, textarea) + .field-help {
     margin-top: var(--s1);

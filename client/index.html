@@ -78,6 +78,56 @@
                 <p>Browse all available boons, banes, feats, perks, and flaws in the system</p>
             </div>
 
+            <div class="options-filter" role="search">
+                <div class="search-field">
+                    <i class="fas fa-search" aria-hidden="true"></i>
+                    <input type="search" id="optionsSearch" placeholder="Search names, descriptions and requirements..." aria-label="Search the list of options" autocomplete="off">
+                </div>
+                <select id="optionsAttributeFilter" aria-label="Filter by attribute">
+                    <option value="">All attributes</option>
+                    <optgroup label="Physical">
+                        <option value="agility">Agility</option>
+                        <option value="fortitude">Fortitude</option>
+                        <option value="might">Might</option>
+                    </optgroup>
+                    <optgroup label="Mental">
+                        <option value="learning">Learning</option>
+                        <option value="logic">Logic</option>
+                        <option value="perception">Perception</option>
+                        <option value="will">Will</option>
+                    </optgroup>
+                    <optgroup label="Social">
+                        <option value="deception">Deception</option>
+                        <option value="persuasion">Persuasion</option>
+                        <option value="presence">Presence</option>
+                    </optgroup>
+                    <optgroup label="Extraordinary">
+                        <option value="alteration">Alteration</option>
+                        <option value="creation">Creation</option>
+                        <option value="energy">Energy</option>
+                        <option value="entropy">Entropy</option>
+                        <option value="influence">Influence</option>
+                        <option value="movement">Movement</option>
+                        <option value="prescience">Prescience</option>
+                        <option value="protection">Protection</option>
+                    </optgroup>
+                </select>
+                <select id="optionsPowerFilter" aria-label="Filter by power level of the chosen attribute" disabled>
+                    <option value="">Any power level</option>
+                    <option value="1">Up to power level 1</option>
+                    <option value="2">Up to power level 2</option>
+                    <option value="3">Up to power level 3</option>
+                    <option value="4">Up to power level 4</option>
+                    <option value="5">Up to power level 5</option>
+                    <option value="6">Up to power level 6</option>
+                    <option value="7">Up to power level 7</option>
+                    <option value="8">Up to power level 8</option>
+                    <option value="9">Up to power level 9</option>
+                </select>
+                <button type="button" id="optionsFilterReset" class="btn btn-secondary btn-small" style="display: none;"><i class="fas fa-times"></i> Reset</button>
+            </div>
+            <p id="optionsFilterSummary" class="options-filter-summary" role="status" style="display: none;"></p>
+
             <div class="options-content">
                 <div class="option-category">
                     <div class="category-header boon-category" onclick="window.app.toggleCategoryList('boons')">

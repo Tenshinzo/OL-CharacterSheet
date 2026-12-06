@@ -21,6 +21,8 @@ window.OL_CHANGELOG = [
         date: '2026-12-06',
         features: [
             'Choosing a feat to add now selects its lowest tier straight away, so you can add it without picking the tier first.',
+            'The list of options has a search field at the top that looks through names, descriptions and requirements.',
+            'The list of options can be filtered by attribute: boons and banes that use it and feats that require it. An optional power level narrows it to what that attribute score gives access to.',
         ],
     },
     {

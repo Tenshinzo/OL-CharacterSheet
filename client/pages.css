@@ -125,6 +125,42 @@
 
 /* 2. List of options -------------------------------------------------------- */
 
+/* Search and filters above the categories */
+.options-filter {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) minmax(10rem, 13rem) minmax(10rem, 13rem) auto;
+    align-items: center;
+    gap: var(--s2);
+    margin-bottom: var(--s3);
+}
+
+.options-filter-summary {
+    margin: 0 0 var(--s3);
+    font-style: italic;
+    color: var(--ink-soft);
+}
+
+.option-category.is-filtered-out,
+.option-item.is-filtered-out,
+.custom-entry-card.is-filtered-out {
+    display: none;
+}
+
+.category-count {
+    margin-left: var(--s2);
+    vertical-align: middle;
+}
+
+@media (max-width: 700px) {
+    .options-filter {
+        grid-template-columns: 1fr 1fr;
+    }
+
+    .options-filter .search-field {
+        grid-column: 1 / -1;
+    }
+}
+
 .option-category {
     border-bottom: 1px solid var(--rule);
 }
