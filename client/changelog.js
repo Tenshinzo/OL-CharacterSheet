@@ -17,6 +17,14 @@
  */
 window.OL_CHANGELOG = [
     {
+        version: '1.4.0',
+        date: '2026-12-06',
+        features: [
+            'The character sheet has a "List of Options" button that opens all boons, banes, feats, perks and flaws in a new tab, so you can keep both open.',
+        ],
+        fixes: [],
+    },
+    {
         version: '1.3.0',
         date: '2026-12-06',
         summary: 'Damage and healing follow the Open Legend rules.',
