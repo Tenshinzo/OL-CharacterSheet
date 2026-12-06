@@ -17,6 +17,16 @@
  */
 window.OL_CHANGELOG = [
     {
+        version: '1.6.0',
+        date: '2026-12-06',
+        features: [
+            'In edit mode every feat on the sheet lists all its tiers: the tiers you have are shown normally, higher tiers in grey with their cost and what you still need for them.',
+            'The feat list for adding a feat now shows all feats. Feats whose requirements you do not meet yet are marked in red.',
+            'Choosing a feat or tier whose requirements you do not meet shows a red note that says what is missing.',
+        ],
+        fixes: [],
+    },
+    {
         version: '1.5.1',
         date: '2026-12-06',
         fixes: [

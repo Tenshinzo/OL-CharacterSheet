@@ -832,6 +832,64 @@ input[type="checkbox"] + label,
 .alert--success { --accent: var(--verdigris); }
 .alert--warning { --accent: var(--amber); }
 
+/* Red requirement warning under a selection (e.g. a feat the character cannot take yet). */
+.feat-requirement-warning {
+    color: var(--wax);
+}
+
+/* Options in a select whose requirements are not met: subtle red, still selectable. */
+select option.is-unmet {
+    color: var(--wax);
+}
+
+select option.is-taken {
+    color: var(--ink-faint);
+}
+
+/* Tier ladder of a feat on the sheet: reached tiers in ink, higher tiers greyed out. */
+.feat-ladder {
+    margin: var(--s2) 0;
+}
+
+.feat-ladder-list {
+    margin: var(--s1) 0 0;
+    padding: 0;
+    list-style: none;
+    display: grid;
+    gap: var(--s1);
+}
+
+.feat-ladder-tier {
+    padding: 0.2rem 0 0.2rem var(--s2);
+    border-left: 2px solid var(--feat-color);
+    font-size: var(--text-sm);
+}
+
+.feat-ladder-tier.is-locked {
+    color: var(--ink-faint);
+    border-left-color: var(--rule-light);
+}
+
+.feat-ladder-head {
+    font-weight: 600;
+    margin-right: 0.4rem;
+}
+
+.feat-ladder-cost {
+    font-weight: 400;
+    color: var(--ink-faint);
+}
+
+.feat-ladder-req {
+    display: block;
+    font-style: italic;
+    color: var(--wax);
+}
+
+.feat-ladder-req.is-met {
+    color: var(--verdigris);
+}
+
 /* Empty page / list with a heading, a line of text and a button. */
 .empty-state {
     padding: var(--s6) var(--s4);

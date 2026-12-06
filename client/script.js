@@ -5989,6 +5989,7 @@ class CharacterSheetApp {
                             ${this.generateFeatTierOptions(databaseFeat, feat.tier, cost)}
                         </select>
                     </div>
+                    ${this.renderFeatTierLadder(databaseFeat, tier, feat.id)}
                     <div class="feat-description">${description}</div>
                     ${feat.customDetails ? `<div class="feat-custom-summary"><strong>Custom:</strong> ${feat.customDetails}</div>` : ''}
                     <div class="feat-details" style="display: none;">
@@ -6549,8 +6550,8 @@ class CharacterSheetApp {
         featSelect.innerHTML = '<option value="">Choose a feat...</option>';
         tierSelect.innerHTML = '<option value="">Choose tier...</option>';
         
-        // Filter available feats first
-        const availableFeats = window.GAME_DATABASE.feats.filter(feat => this.isFeatAvailable(feat));
+        // List every feat; the ones the character cannot take yet are marked (see getFeatDropdownState)
+        const availableFeats = [...window.GAME_DATABASE.feats];
         
         // Sort feats based on the sortBy parameter
         let sortedFeats;
@@ -6568,12 +6569,24 @@ class CharacterSheetApp {
         sortedFeats.forEach(feat => {
             const option = document.createElement('option');
             option.value = feat.name;
+            const state = this.getFeatDropdownState(feat);
             option.textContent = `[${feat.cost}] ${feat.name}`;
+            if (state === 'unmet') {
+                option.className = 'is-unmet';
+                option.textContent += ' ✕';
+                option.title = 'Requirements not met';
+            } else if (state === 'maxed') {
+                option.className = 'is-taken';
+                option.textContent += ' (taken)';
+                option.disabled = true;
+            }
             featSelect.appendChild(option);
         });
         
         // Add event listener for feat selection
         featSelect.addEventListener('change', () => this.onFeatSelectionChange());
+        this.updateFeatRequirementWarning();
+        this.refreshFeatLadders();
     }
 
     // Check if a feat is available for the current character
@@ -6600,6 +6613,136 @@ class CharacterSheetApp {
         
         // Check if character can take the first tier
         return this.meetsFeatRequirements(feat, 1);
+    }
+
+    // === FEAT REQUIREMENT HINTS ===
+    // 'ok' | 'unmet' (next tier's requirements not met) | 'maxed' (already at max tier)
+    getFeatDropdownState(feat) {
+        if (!this.currentCharacter) return 'ok';
+        const existingFeat = this.currentCharacter.feats && this.currentCharacter.feats.find(f => f.name === feat.name);
+        if (existingFeat && !this.canTakeFeatMultipleTimes(feat) && existingFeat.tier >= feat.tiers) return 'maxed';
+        if (this.currentCharacter.manualSettings) return 'ok';
+        return this.isFeatAvailable(feat) ? 'ok' : 'unmet';
+    }
+
+    // Human-readable list of what the character is missing for a feat tier ([] when met)
+    describeUnmetFeatRequirements(feat, tier) {
+        if (!this.currentCharacter || !feat || !feat.prerequisites || !feat.prerequisites[tier]) return [];
+        if (this.meetsFeatRequirements(feat, tier)) return [];
+        const prereq = feat.prerequisites[tier];
+        const cap = attr => attr.charAt(0).toUpperCase() + attr.slice(1);
+        const level = prereq.powerLevel || 0;
+        const attrs = Array.isArray(prereq.attributes) ? prereq.attributes : [];
+        const feats = Array.isArray(prereq.feats) ? prereq.feats : [];
+        const hasFeat = name => {
+            const { baseName, minTier } = this.parseFeatRequirement(name);
+            return (this.currentCharacter.feats || []).some(f => f.name === baseName && f.tier >= minTier);
+        };
+        const attrText = () => {
+            const score = a => this.getEffectiveAttributeScore(a);
+            if (attrs.length === 1) {
+                return `${cap(attrs[0])} ${level} or higher (you have ${score(attrs[0])})`;
+            }
+            if (prereq.attributeRequirementLogic === 'and') {
+                const low = attrs.filter(a => score(a) < level).map(a => `${cap(a)} ${score(a)}`).join(', ');
+                return `all of ${attrs.map(cap).join(', ')} at ${level} or higher (too low: ${low})`;
+            }
+            const best = attrs.reduce((x, y) => (score(y) > score(x) ? y : x), attrs[0]);
+            return `one of ${attrs.map(cap).join(', ')} at ${level} or higher (your best: ${cap(best)} ${score(best)})`;
+        };
+        const missing = [];
+        if (prereq.featRequirementLogic === 'or' && attrs.length && feats.length) {
+            missing.push(`${attrText()}, or the feat ${feats.join(' or ')}`);
+            return missing;
+        }
+        if (attrs.length) {
+            const ok = prereq.attributeRequirementLogic === 'and'
+                ? attrs.every(a => this.getEffectiveAttributeScore(a) >= level)
+                : attrs.some(a => this.getEffectiveAttributeScore(a) >= level);
+            if (!ok) missing.push(attrText());
+        }
+        if (feats.length) {
+            if (prereq.featRequirementLogic === 'or') {
+                if (!feats.some(hasFeat)) missing.push(`the feat ${feats.join(' or ')}`);
+            } else {
+                feats.filter(name => !hasFeat(name)).forEach(name => missing.push(`the feat ${name}`));
+            }
+        }
+        if (missing.length === 0) missing.push('the requirements of this tier');
+        return missing;
+    }
+
+    // Red warning under the feat selection: why the selected feat/tier cannot be taken
+    updateFeatRequirementWarning() {
+        const warning = document.getElementById('featRequirementWarning');
+        if (!warning) return;
+        const featName = document.getElementById('featSelect')?.value;
+        const tierValue = parseInt(document.getElementById('featTierSelect')?.value) || 0;
+        const feat = featName && window.GAME_DATABASE.feats.find(f => f.name === featName);
+        if (!feat || !this.currentCharacter) {
+            warning.style.display = 'none';
+            return;
+        }
+        // Without a chosen tier, explain the lowest tier the character could take next
+        const existingFeat = (this.currentCharacter.feats || []).find(f => f.name === feat.name);
+        const tier = tierValue || (existingFeat && !this.canTakeFeatMultipleTimes(feat) ? existingFeat.tier + 1 : 1);
+        const missing = tier <= feat.tiers ? this.describeUnmetFeatRequirements(feat, tier) : [];
+        if (missing.length === 0) {
+            warning.style.display = 'none';
+            return;
+        }
+        const manual = this.currentCharacter.manualSettings;
+        warning.innerHTML = '';
+        const head = document.createElement('strong');
+        head.textContent = `Requirements for ${feat.name} Tier ${this.getRomanNumeral(tier)} not met${manual ? ' (manual mode: you can still add it)' : ''}.`;
+        const text = document.createElement('span');
+        text.textContent = ` Needed: ${missing.join('; ')}.`;
+        warning.appendChild(head);
+        warning.appendChild(text);
+        warning.style.display = 'block';
+    }
+
+    // Tier ladder for a feat on the sheet (edit mode): reached tiers normal, higher tiers greyed
+    renderFeatTierLadder(databaseFeat, currentTier, featId = '') {
+        if (!databaseFeat || !databaseFeat.tiers || databaseFeat.tiers < 2) return '';
+        const effects = databaseFeat.effects || {};
+        const rows = [];
+        for (let tier = 1; tier <= databaseFeat.tiers; tier++) {
+            const reached = tier <= currentTier;
+            const effect = effects[tier] || '';
+            let note = '';
+            if (!reached) {
+                const missing = this.describeUnmetFeatRequirements(databaseFeat, tier);
+                const hasPrereq = databaseFeat.prerequisites && databaseFeat.prerequisites[tier];
+                if (missing.length) {
+                    note = `<span class="feat-ladder-req">Needs ${this.escapeText(missing.join('; '))}</span>`;
+                } else if (hasPrereq) {
+                    note = `<span class="feat-ladder-req is-met">Requirements met</span>`;
+                }
+            }
+            rows.push(`<li class="feat-ladder-tier${reached ? ' is-reached' : ' is-locked'}">
+                <span class="feat-ladder-head">Tier ${this.getRomanNumeral(tier)} <span class="feat-ladder-cost">(cost ${databaseFeat.cost * tier})</span></span>
+                ${effect ? `<span class="feat-ladder-effect">${effect}</span>` : ''}
+                ${note}
+            </li>`);
+        }
+        return `<div class="feat-ladder editable-only" data-feat-id="${this.escapeText(featId)}"><span class="field-label">Tiers</span><ol class="feat-ladder-list">${rows.join('')}</ol></div>`;
+    }
+
+    // Re-render the tier ladders in place (requirements change with attributes and feats)
+    refreshFeatLadders() {
+        if (!this.currentCharacter) return;
+        document.querySelectorAll('#featsList .feat-ladder[data-feat-id]').forEach(el => {
+            const feat = (this.currentCharacter.feats || []).find(f => f.id === el.dataset.featId);
+            const databaseFeat = feat && window.GAME_DATABASE.feats.find(f => f.name === feat.name);
+            if (!databaseFeat) return;
+            const html = this.renderFeatTierLadder(databaseFeat, feat.tier || 1, feat.id);
+            if (html) el.outerHTML = html;
+        });
+    }
+
+    escapeText(value) {
+        return String(value).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
     }
 
     // Check if character meets requirements for a specific feat tier
@@ -6899,6 +7042,7 @@ class CharacterSheetApp {
             previewDiv.style.display = 'none';
             customInputDiv.style.display = 'none';
             customInputDiv.innerHTML = ''; // Clear custom input content
+            this.updateFeatRequirementWarning();
             return;
         }
         
@@ -7011,6 +7155,7 @@ class CharacterSheetApp {
             option.textContent = 'Feat already exists - edit existing feat instead';
             option.disabled = true;
             tierSelect.appendChild(option);
+            this.updateFeatRequirementWarning();
             return;
         }
         
@@ -7023,10 +7168,10 @@ class CharacterSheetApp {
             option.value = i.toString();
             option.textContent = `Tier ${this.getRomanNumeral(i)}`;
             
-            // Disable option if requirements not met
-            if (!meetsRequirements) {
-                option.disabled = true;
-                option.textContent += ' (Requirements not met)';
+            // Unmet tiers stay selectable so the warning can say what is missing
+            if (!meetsRequirements && !this.currentCharacter.manualSettings) {
+                option.className = 'is-unmet';
+                option.textContent += ' ✕ (requirements not met)';
             }
             
             tierSelect.appendChild(option);
@@ -7043,7 +7188,7 @@ class CharacterSheetApp {
         
         // Auto-select tier if only one tier is available (excluding the default "Choose tier..." option)
         const availableTiers = Array.from(tierSelect.children).filter(option => 
-            !option.disabled && option.value !== ''
+            !option.disabled && option.value !== '' && !option.classList.contains('is-unmet')
         );
         
         if (availableTiers.length === 1) {
@@ -7058,6 +7203,7 @@ class CharacterSheetApp {
         
         // Add event listener for tier selection
         tierSelect.addEventListener('change', () => this.onTierSelectionChange());
+        this.updateFeatRequirementWarning();
     }
 
 
@@ -7151,6 +7297,8 @@ class CharacterSheetApp {
         
         const selectedFeatName = featSelect.value;
         const selectedTier = parseInt(tierSelect.value) || 0;
+        
+        this.updateFeatRequirementWarning();
         
         if (!selectedFeatName || !selectedTier) {
             costDisplay.textContent = '0';
