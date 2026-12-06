@@ -17,6 +17,25 @@
  */
 window.OL_CHANGELOG = [
     {
+        version: '1.3.0',
+        date: '2026-12-06',
+        summary: 'Damage and healing follow the Open Legend rules.',
+        features: [
+            'The health bar shows current and maximum hit points and marks an unconscious character.',
+            '"Reset HP" is now "Rest (full HP)": ten minutes of rest return hit points to their maximum, lethal damage stays.',
+            'The lethal damage box shows how much lethal damage heals per day of rest.',
+            'Damage to a character at 0 hit points reminds you of the finishing blow roll.',
+        ],
+        fixes: [
+            'Hit points stop at 0 and at the maximum. Healing after a heavy hit starts from 0 instead of first working off the excess damage.',
+            'Lethal damage lowers current and maximum hit points correctly, cannot exceed the maximum hit points, and is not healed by normal healing or resting.',
+            'Negative amounts in the damage and healing fields are rejected instead of healing or hurting the character.',
+            'Damage from the attack test on a defense is recorded like any other damage and carries over to alternate forms.',
+            'Changing form keeps the damage taken, and a conscious character keeps at least 1 hit point.',
+            'The PDF export shows 0 hit points for an unconscious character instead of the maximum.',
+        ],
+    },
+    {
         version: '1.2.0',
         date: '2026-12-06',
         summary: 'A tidier character sheet and this changelog.',

@@ -1329,15 +1329,13 @@ class CharacterSheetApp {
         
         if (!areRelated) return;
         
-        // Sync damage taken (total damage and lethal damage)
-        if (sourceCharacter.totalDamageTaken !== undefined) {
-            targetCharacter.totalDamageTaken = sourceCharacter.totalDamageTaken;
-            // Calculate current HP based on max HP and total damage taken
-            targetCharacter.currentHP = Math.max(0, targetCharacter.maxHP - targetCharacter.totalDamageTaken);
-        }
-        if (sourceCharacter.lethalDamage !== undefined) {
-            targetCharacter.lethalDamage = sourceCharacter.lethalDamage;
-        }
+        // Damage stays with the character when it changes form; a conscious
+        // character keeps at least 1 HP (see hp.js).
+        const HP = window.OLHitPoints;
+        HP.assign(targetCharacter, HP.changeForm(
+            { ...sourceCharacter, baseMaxHP: this.storedBaseMaxHP(sourceCharacter) },
+            this.storedBaseMaxHP(targetCharacter)
+        ));
         
         // Sync legend points
         if (sourceCharacter.legendPoints !== undefined) {
@@ -1383,32 +1381,59 @@ class CharacterSheetApp {
         
     }
 
-    // Sync damage (HP and lethal damage) to all related characters
+    // === HIT POINTS (rules live in hp.js) ===
+
+    // Base maximum of a character that is not open (its last computed value).
+    storedBaseMaxHP(character) {
+        const HP = window.OLHitPoints;
+        if (character.baseMaxHP !== undefined) return HP.toAmount(character.baseMaxHP);
+        return HP.toAmount(character.maxHP) + HP.toAmount(character.lethalDamage);
+    }
+
+    // Sync damage (normal and lethal) to all other forms of the open character
     syncDamageToRelatedCharacters() {
         if (!this.currentCharacter) return;
-        
+
+        const HP = window.OLHitPoints;
         const relatedCharacters = this.getAllRelatedCharactersForSync(this.currentCharacter);
-        
-        // Debug logging
-        console.log(`Syncing damage from ${this.currentCharacter.name} to:`, relatedCharacters.map(c => c.name));
-        
+
         relatedCharacters.forEach(relatedChar => {
-            // Sync total damage taken and lethal damage
-            if (this.currentCharacter.totalDamageTaken !== undefined) {
-                relatedChar.totalDamageTaken = this.currentCharacter.totalDamageTaken;
-                // Calculate current HP based on max HP and total damage taken
-                relatedChar.currentHP = Math.max(0, relatedChar.maxHP - relatedChar.totalDamageTaken);
-            }
-            if (this.currentCharacter.lethalDamage !== undefined) {
-                relatedChar.lethalDamage = this.currentCharacter.lethalDamage;
-            }
+            HP.assign(relatedChar, HP.derive({
+                baseMaxHP: this.storedBaseMaxHP(relatedChar),
+                totalDamageTaken: this.currentCharacter.totalDamageTaken,
+                lethalDamage: this.currentCharacter.lethalDamage,
+            }));
         });
-        
+
         if (relatedCharacters.length > 0) {
             this.saveCharacters();
-            
         }
     }
+
+    // Store a new HP state on the open character, redraw, sync and save.
+    commitHP(state) {
+        window.OLHitPoints.assign(this.currentCharacter, state);
+        this.updateHPDisplay();
+        this.syncDamageToRelatedCharacters();
+        this.autoSave();
+    }
+
+    // Read a whole number > 0 from an input; shows an error and returns null otherwise.
+    readHPAmount(inputId, what) {
+        const input = document.getElementById(inputId);
+        const amount = window.OLHitPoints.toAmount(input ? input.value : '');
+        if (amount <= 0) {
+            this.showNotification(`Please enter ${what} greater than 0.`, 'error');
+            return null;
+        }
+        return amount;
+    }
+
+    hpSummary(state) {
+        return `HP ${state.currentHP} / ${state.maxHP}`;
+    }
+
+    // === END HIT POINTS ===
 
     // Get all characters directly related to the given character (for UI switching)
     getRelatedCharacters(character) {
@@ -1916,16 +1941,24 @@ class CharacterSheetApp {
         });
     }
 
-    // Migrate damage tracking for existing characters
+    // Make the stored damage counter agree with the hit points the character
+    // was last shown with (older versions let the two drift apart).
     migrateDamageTracking() {
-        if (!this.currentCharacter) return;
-        
-        // Initialize totalDamageTaken if it doesn't exist
-        if (this.currentCharacter.totalDamageTaken === undefined) {
-            // Calculate total damage taken based on current HP
-            this.currentCharacter.totalDamageTaken = Math.max(0, this.currentCharacter.maxHP - this.currentCharacter.currentHP);
-            
+        const c = this.currentCharacter;
+        if (!c) return;
+
+        const HP = window.OLHitPoints;
+        const maxHP = Number(c.maxHP);
+        const currentHP = Number(c.currentHP);
+        if (Number.isFinite(maxHP) && Number.isFinite(currentHP) && maxHP >= 0) {
+            const shown = Math.max(0, Math.min(maxHP, currentHP));
+            const fromCounter = Math.max(0, maxHP - HP.toAmount(c.totalDamageTaken));
+            if (c.totalDamageTaken === undefined || fromCounter !== shown) {
+                c.totalDamageTaken = maxHP - shown;
+            }
         }
+        c.totalDamageTaken = HP.toAmount(c.totalDamageTaken);
+        c.lethalDamage = HP.toAmount(c.lethalDamage);
     }
 
     // Update alternate form switch buttons
@@ -3321,60 +3354,52 @@ class CharacterSheetApp {
     // Update health bar visualization
     updateHealthBar() {
         if (!this.currentCharacter) return;
-        
+
         const healthBarContainer = document.getElementById('healthBarContainer');
         if (!healthBarContainer) return;
-        
-        const baseMaxHP = this.currentCharacter.baseMaxHP;
-        const currentMaxHP = this.currentCharacter.maxHP;
-        const currentHP = this.currentCharacter.currentHP;
-        
-        // Calculate percentages
-        const currentHPPercent = (currentHP / baseMaxHP) * 100;
-        const reducedMaxPercent = ((baseMaxHP - currentMaxHP) / baseMaxHP) * 100;
-        const missingHPPercent = 100-currentHPPercent-reducedMaxPercent;
-        
-        // Update health bar segments
+
+        const HP = window.OLHitPoints;
+        const state = HP.derive(this.currentCharacter);
+        const segments = HP.barSegments(state);
+
         const currentHPSegment = document.getElementById('currentHPSegment');
         const missingHPSegment = document.getElementById('missingHPSegment');
         const reducedMaxSegment = document.getElementById('reducedMaxSegment');
-        
-        if (currentHPSegment) currentHPSegment.style.width = `${currentHPPercent}%`;
-        if (missingHPSegment) missingHPSegment.style.width = `${missingHPPercent}%`;
-        if (reducedMaxSegment) reducedMaxSegment.style.width = `${reducedMaxPercent}%`;
-        
-        // Update health bar text with comprehensive HP info
+
+        if (currentHPSegment) currentHPSegment.style.width = `${segments.current}%`;
+        if (missingHPSegment) missingHPSegment.style.width = `${segments.missing}%`;
+        if (reducedMaxSegment) reducedMaxSegment.style.width = `${segments.lethal}%`;
+
         const healthBarText = document.getElementById('healthBarText');
         if (healthBarText) {
-            const lethalDamage = this.currentCharacter?.lethalDamage || 0;
-            const baseMaxHP = this.currentCharacter?.baseMaxHP || 10;
-            healthBarText.textContent = `HP: ${currentHP} - Max HP: ${baseMaxHP} - Lethal Damage: ${lethalDamage}`;
+            let text = `HP: ${state.currentHP} / ${state.maxHP}`;
+            if (state.lethalDamage > 0) text += ` - Lethal Damage: ${state.lethalDamage} (Max HP without: ${state.baseMaxHP})`;
+            if (state.currentHP <= 0) text += ' - Unconscious';
+            healthBarText.textContent = text;
+        }
+
+        const lethalHint = document.getElementById('lethalHealingHint');
+        if (lethalHint) {
+            const fortitude = this.currentCharacter.attributes ? this.currentCharacter.attributes.fortitude : 0;
+            const perDay = HP.lethalHealingPerDay(fortitude, 0);
+            lethalHint.textContent = `Heals ${perDay} per day of rest (Fortitude, at least 1), plus the Creation, Presence or Learning score of an attending healer. Normal healing and resting do not remove it.`;
         }
     }
 
-    // Calculate max HP based on new formula
+    // Max HP before lethal damage: 2 x (Fortitude + Presence + Will) + 10,
+    // +5 per tier of Tough as Nails, plus the custom health buff.
     calculateMaxHP() {
         if (!this.currentCharacter) return 10;
-        
-        // Get effective attributes (considering Attribute Substitution)
-        const fortitude = this.getEffectiveAttributeScore('fortitude');
-        const presence = this.getEffectiveAttributeScore('presence');
-        const will = this.getEffectiveAttributeScore('will');
-        
-        // Base HP = 10 + 2*(Fortitude + Presence + Will)
-        let baseHP = 10 + (2 * (fortitude + presence + will));
-        
-        
+
         const toughAsNailsFeat = this.currentCharacter.feats && this.currentCharacter.feats.find(feat => feat.name === 'Tough as Nails');
-        if (toughAsNailsFeat && toughAsNailsFeat.tier) {
-            baseHP += toughAsNailsFeat.tier * 5; // +5 HP per tier
-        }
-        
-        // Add custom health buff
-        const customHealthBuff = this.currentCharacter.customHealthBuff || 0;
-        baseHP += customHealthBuff;
-        
-        return baseHP;
+        return window.OLHitPoints.baseMaxHP({
+            // Effective scores, so Attribute Substitution counts
+            fortitude: this.getEffectiveAttributeScore('fortitude'),
+            presence: this.getEffectiveAttributeScore('presence'),
+            will: this.getEffectiveAttributeScore('will'),
+            toughAsNailsTier: toughAsNailsFeat ? toughAsNailsFeat.tier : 0,
+            customBuff: this.currentCharacter.customHealthBuff,
+        });
     }
 
     // Calculate effective wealth score including feat bonuses
@@ -3447,27 +3472,16 @@ class CharacterSheetApp {
         });
     }
 
-    // Update max HP
+    // Recompute max and current HP from the attributes and the damage counters
     updateMaxHP() {
         if (!this.currentCharacter) return;
-        
-        const oldMaxHP = this.currentCharacter.maxHP || 0;
-        const newBaseMaxHP = this.calculateMaxHP();
-        this.currentCharacter.baseMaxHP = newBaseMaxHP;
-        
-        // Apply lethal damage to get current max HP
-        const newMaxHP = Math.max(1, newBaseMaxHP - this.currentCharacter.lethalDamage);
-        this.currentCharacter.maxHP = newMaxHP;
-        
-        // If max HP decreased due to lethal damage, reduce current HP proportionally
-        if (newMaxHP < oldMaxHP) {
-            const hpReduction = oldMaxHP - newMaxHP;
-            this.currentCharacter.currentHP = Math.max(1, this.currentCharacter.currentHP - hpReduction);
-        }
-        
-        // Ensure current HP doesn't exceed new max HP
-        this.currentCharacter.currentHP = Math.min(this.currentCharacter.currentHP, newMaxHP);
-        
+
+        const HP = window.OLHitPoints;
+        HP.assign(this.currentCharacter, HP.derive({
+            baseMaxHP: this.calculateMaxHP(),
+            lethalDamage: this.currentCharacter.lethalDamage,
+            totalDamageTaken: this.currentCharacter.totalDamageTaken,
+        }));
         this.updateHPDisplay();
     }
 
@@ -4289,15 +4303,14 @@ class CharacterSheetApp {
                 break;
         }
         
-        if (attackRoll >= defenseValue) {
-            // Hit! Calculate damage
-            const damage = Math.max(3, attackRoll - defenseValue);
-            this.currentCharacter.currentHP = Math.max(0, this.currentCharacter.currentHP - damage);
-            this.updateHPDisplay();
-            this.autoSave();
+        const damage = window.OLHitPoints.attackDamage(attackRoll, defenseValue);
+        if (damage > 0) {
+            // Hit: roll minus defense, at least 3 damage
+            const result = window.OLHitPoints.applyDamage(this.currentCharacter, damage);
+            this.commitHP(result.state);
             
             // Show regular hit notification
-            this.showNotification(`Hit! ${defenseType} ${defenseValue} vs ${attackRoll}. Damage: ${damage}`, 'success');
+            this.showNotification(`Hit! ${defenseType} ${defenseValue} vs ${attackRoll}. Damage: ${damage}. ${this.hpSummary(result.state)}.${result.state.currentHP <= 0 ? ' Unconscious!' : ''}`, 'success');
             
             // Check if damage is 10 or more for special popup
             if (damage >= 10) {
@@ -4384,155 +4397,109 @@ class CharacterSheetApp {
     // Apply damage
     applyDamage() {
         if (!this.currentCharacter) return;
-        
-        const damageInput = document.getElementById('damageInput');
-        const damage = parseInt(damageInput.value) || 0;
-        
-        if (damage === 0) {
-            this.showNotification('Please enter a damage amount.', 'error');
-            return;
+
+        const amount = this.readHPAmount('damageInput', 'a damage amount');
+        if (amount === null) return;
+
+        const HP = window.OLHitPoints;
+        const wasDown = HP.isUnconscious(this.currentCharacter);
+        const result = HP.applyDamage(this.currentCharacter, amount);
+        this.commitHP(result.state);
+        document.getElementById('damageInput').value = '';
+
+        if (wasDown) {
+            // Damage to an unconscious character is a finishing blow
+            this.showNotification(`Already at 0 HP. This is a finishing blow: roll Fortitude against CR ${10 + amount} or die.`, 'warning');
+        } else if (result.state.currentHP <= 0) {
+            this.showNotification(`Took ${amount} damage. ${this.hpSummary(result.state)}. Unconscious!`, 'warning');
+        } else {
+            this.showNotification(`Took ${amount} damage. ${this.hpSummary(result.state)}.`, 'success');
         }
-        
-        // Apply damage (reduce current HP and track total damage)
-        this.currentCharacter.currentHP = Math.max(0, this.currentCharacter.currentHP - damage);
-        this.currentCharacter.totalDamageTaken += damage;
-        this.updateHPDisplay();
-        
-        // Sync damage to related characters
-        this.syncDamageToRelatedCharacters();
-        
-        this.autoSave();
-        
-        this.showNotification(`Applied ${damage} damage!`, 'success');
-        damageInput.value = '';
     }
 
-    // Apply healing
+    // Apply healing (never above the maximum, never heals lethal damage)
     applyHealing() {
         if (!this.currentCharacter) return;
-        
-        const damageInput = document.getElementById('damageInput');
-        const healing = parseInt(damageInput.value) || 0;
-        
-        if (healing === 0) {
-            this.showNotification('Please enter a healing amount.', 'error');
-            return;
+
+        const amount = this.readHPAmount('damageInput', 'a healing amount');
+        if (amount === null) return;
+
+        const HP = window.OLHitPoints;
+        const wasDown = HP.isUnconscious(this.currentCharacter);
+        const result = HP.applyHealing(this.currentCharacter, amount);
+        this.commitHP(result.state);
+        document.getElementById('damageInput').value = '';
+
+        if (result.applied === 0) {
+            const lethalNote = result.state.lethalDamage > 0 ? ' Normal healing does not heal lethal damage.' : '';
+            this.showNotification(`Already at maximum hit points (${this.hpSummary(result.state)}).${lethalNote}`, 'info');
+        } else {
+            this.showNotification(`Healed ${result.applied} HP. ${this.hpSummary(result.state)}.${wasDown ? ' Conscious again.' : ''}`, 'success');
         }
-        
-        // Apply healing (increase current HP up to max and reduce total damage)
-        const actualHealing = Math.min(healing, this.currentCharacter.totalDamageTaken);
-        this.currentCharacter.currentHP = Math.min(this.currentCharacter.maxHP, this.currentCharacter.currentHP + healing);
-        this.currentCharacter.totalDamageTaken = Math.max(0, this.currentCharacter.totalDamageTaken - actualHealing);
-        this.updateHPDisplay();
-        
-        // Sync damage to related characters
-        this.syncDamageToRelatedCharacters();
-        
-        this.autoSave();
-        
-        this.showNotification(`Healed ${healing} HP!`, 'success');
-        damageInput.value = '';
     }
 
-    // Apply lethal damage
+    // Apply lethal damage (lowers maximum and current HP)
     applyLethalDamage() {
         if (!this.currentCharacter) return;
-        
-        const lethalDamageInput = document.getElementById('lethalDamageInput');
-        const lethalDamage = parseInt(lethalDamageInput.value) || 0;
-        
-        if (lethalDamage === 0) {
-            this.showNotification('Please enter a lethal damage amount.', 'error');
-            return;
+
+        const amount = this.readHPAmount('lethalDamageInput', 'a lethal damage amount');
+        if (amount === null) return;
+
+        const result = window.OLHitPoints.applyLethalDamage(this.currentCharacter, amount);
+        this.commitHP(result.state);
+        document.getElementById('lethalDamageInput').value = '';
+
+        if (result.applied === 0) {
+            this.showNotification('Lethal damage already equals the maximum hit points.', 'info');
+        } else if (result.state.maxHP <= 0) {
+            this.showNotification(`Took ${result.applied} lethal damage. Unconscious until at least 1 lethal damage is healed.`, 'warning');
+        } else {
+            this.showNotification(`Took ${result.applied} lethal damage. ${this.hpSummary(result.state)}.${result.state.currentHP <= 0 ? ' Unconscious!' : ''}`, result.state.currentHP <= 0 ? 'warning' : 'success');
         }
-        
-        // Apply lethal damage (reduce max HP)
-        this.currentCharacter.lethalDamage = Math.max(0, this.currentCharacter.lethalDamage + lethalDamage);
-        
-        // Update max HP to reflect lethal damage
-        this.updateMaxHP();
-        
-        // Sync damage to related characters
-        this.syncDamageToRelatedCharacters();
-        
-        this.autoSave();
-        
-        this.showNotification(`Applied ${lethalDamage} lethal damage!`, 'success');
-        lethalDamageInput.value = '';
     }
 
-    // Apply lethal healing
+    // Heal lethal damage (gives back maximum and current HP)
     applyLethalHealing() {
         if (!this.currentCharacter) return;
-        
-        const lethalDamageInput = document.getElementById('lethalDamageInput');
-        const healing = parseInt(lethalDamageInput.value) || 0;
-        
-        if (healing === 0) {
-            this.showNotification('Please enter a lethal healing amount.', 'error');
-            return;
+
+        const amount = this.readHPAmount('lethalDamageInput', 'a lethal healing amount');
+        if (amount === null) return;
+
+        const result = window.OLHitPoints.healLethalDamage(this.currentCharacter, amount);
+        this.commitHP(result.state);
+        document.getElementById('lethalDamageInput').value = '';
+
+        if (result.applied === 0) {
+            this.showNotification('There is no lethal damage to heal.', 'info');
+        } else {
+            this.showNotification(`Healed ${result.applied} lethal damage. ${this.hpSummary(result.state)}.`, 'success');
         }
-        
-        const oldMaxHP = this.currentCharacter.maxHP || 0;
-        
-        // Apply lethal healing (restore max HP up to base max)
-        this.currentCharacter.lethalDamage = Math.max(0, this.currentCharacter.lethalDamage - healing);
-        
-        // Update max HP to reflect healing
-        this.updateMaxHP();
-        
-        // If max HP increased due to lethal healing, increase current HP proportionally
-        const newMaxHP = this.currentCharacter.maxHP;
-        if (newMaxHP > oldMaxHP) {
-            const hpIncrease = newMaxHP - oldMaxHP;
-            this.currentCharacter.currentHP = Math.min(newMaxHP, this.currentCharacter.currentHP + hpIncrease);
-            this.updateHPDisplay();
-        }
-        
-        // Sync damage to related characters
-        this.syncDamageToRelatedCharacters();
-        
-        this.autoSave();
-        
-        this.showNotification(`Healed ${healing} lethal damage!`, 'success');
-        lethalDamageInput.value = '';
     }
 
-
-
-    // Reset HP to max
+    // Rest for ten minutes: HP back to the maximum, lethal damage stays
     resetHP() {
         if (!this.currentCharacter) return;
-        
-        // Confirm before resetting
-        const confirmed = confirm('Are you sure you want to reset HP to maximum? This will clear all damage taken.');
+
+        const confirmed = confirm('Rest for ten minutes? Hit points return to their maximum. Lethal damage stays.');
         if (!confirmed) return;
-        
-        this.currentCharacter.currentHP = this.currentCharacter.maxHP;
-        this.currentCharacter.totalDamageTaken = 0;
-        this.updateHPDisplay();
-        
-        // Sync damage to related characters
-        this.syncDamageToRelatedCharacters();
-        
-        this.autoSave();
-        
-        this.showNotification('HP reset to maximum!', 'success');
+
+        const result = window.OLHitPoints.rest(this.currentCharacter);
+        this.commitHP(result.state);
+
+        this.showNotification(`Rested. ${this.hpSummary(result.state)}.`, 'success');
     }
 
-    // Reset lethal damage
+    // Remove all lethal damage
     resetLethalDamage() {
         if (!this.currentCharacter) return;
-        
-        // Confirm before resetting
-        const confirmed = confirm('Are you sure you want to reset lethal damage to 0? This will restore maximum HP.');
+
+        const confirmed = confirm('Remove all lethal damage? This restores the maximum hit points.');
         if (!confirmed) return;
-        
-        this.currentCharacter.lethalDamage = 0;
-        this.updateMaxHP();
-        this.autoSave();
-        
-        this.showNotification('Lethal damage reset!', 'success');
+
+        const result = window.OLHitPoints.clearLethalDamage(this.currentCharacter);
+        this.commitHP(result.state);
+
+        this.showNotification(`Lethal damage removed. ${this.hpSummary(result.state)}.`, 'success');
     }
 
     // Find an identical unequipped item for stacking
@@ -9866,7 +9833,7 @@ class CharacterSheetApp {
             col1Y += 5;
             
             col1Y = addSectionHeader('Health & Movement', col1X, col1Y, colWidth);
-            col1Y = addStatBox('Current HP', character.currentHP || character.maxHP || 0, col1X, col1Y, colWidth, true);
+            col1Y = addStatBox('Current HP', character.currentHP ?? character.maxHP ?? 0, col1X, col1Y, colWidth, true);
             col1Y = addStatBox('Max HP', character.baseMaxHP || 0, col1X, col1Y, colWidth, true);
             col1Y = addStatBox('Current Lethal', character.lethalDamage || 0, col1X, col1Y, colWidth, true);
             col1Y += 5;

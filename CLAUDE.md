@@ -30,7 +30,7 @@ node src/cli.js promote <email>                   # make a user admin
 node src/cli.js reset-password <email> <password>
 ```
 
-Without `RESEND_API_KEY` mails are logged to stdout (verification/reset links). `npm test` (node:test, 51 API tests incl. WebSocket) needs the dev MySQL and a database `olchar_test` the `olchar` user can access; `npm run lint` runs ESLint. CI runs both.
+Without `RESEND_API_KEY` mails are logged to stdout (verification/reset links). `npm test` (node:test: 51 API tests incl. WebSocket, plus `test/hp.test.js`, unit tests for the hit point rules in `client/hp.js`, which run without a database: `node --test test/hp.test.js`) needs the dev MySQL and a database `olchar_test` the `olchar` user can access; `npm run lint` runs ESLint. CI runs both.
 
 Frontend changes are still verified by hand in a browser: the app logs heavily and shows a red overlay if `CharacterSheetApp` fails to construct. Note `createNewCharacter` and deletes use `prompt()`/`confirm()`, which block browser automation; stub them when driving the app from scripts.
 
@@ -46,7 +46,7 @@ Access model (`lib/permissions.js`): owners have full access; the GM of a group 
 Live updates: every write broadcasts `character.created|updated|deleted` (and `group.*`, `characters.refresh`) via `lib/hub.js` to the owner and interested GMs, excluding the originating `X-Client-Id`. The client reconciles and never echoes.
 
 ### Client (`client/`)
-Load order in `index.html`: `gameDatabase.js`, `api.js`, `auth-ui.js`, `groups-ui.js`, `admin-ui.js`, `feedback-ui.js` (bug report dialog → `POST /api/feedback` → GitHub issue), `changelog.js` (release list and app version, see "Changelog" above), `changelog-ui.js` (`OLChangelogUI`: changelog dialog, opened from the version button `#changelogButton` in the app header and from the user menu), `script.js`. `api.js` exposes `window.OLCloud` (REST helpers, WebSocket with reconnect, and `sync`, a debounced outbound queue with offline retry and status events). The three `*-ui.js` modules render their pages into `#cloudPages` and expose `OLAuthUI` / `OLGroupsUI` / `OLAdminUI` with `mount()` / `show(route, params)`; their layout lives in `cloud.css`.
+Load order in `index.html`: `gameDatabase.js`, `hp.js` (`OLHitPoints`: the hit point rules as pure functions, see "Rules formulas"), `api.js`, `auth-ui.js`, `groups-ui.js`, `admin-ui.js`, `feedback-ui.js` (bug report dialog → `POST /api/feedback` → GitHub issue), `changelog.js` (release list and app version, see "Changelog" above), `changelog-ui.js` (`OLChangelogUI`: changelog dialog, opened from the version button `#changelogButton` in the app header and from the user menu), `script.js`. `api.js` exposes `window.OLCloud` (REST helpers, WebSocket with reconnect, and `sync`, a debounced outbound queue with offline retry and status events). The three `*-ui.js` modules render their pages into `#cloudPages` and expose `OLAuthUI` / `OLGroupsUI` / `OLAdminUI` with `mount()` / `show(route, params)`; their layout lives in `cloud.css`.
 
 Styling is four stylesheets, loaded in this order (see "Styling" below): `theme.css` (design system), `sheet.css` (character sheet layout), `pages.css` (overview, options list, dialogs), `cloud.css` (account/groups/admin pages and the user menu). Fonts come from Google Fonts (EB Garamond for text, Cinzel and IM Fell English SC for headings).
 
@@ -74,7 +74,7 @@ Characters are flat entries in `this.characters`, linked by IDs rather than nest
 ### Rules formulas (where they live)
 - Level = `1 + floor(XP / 3)`; attribute points = `40 + 3 * XP` for primaries (`getCharacterAvailableAttributePoints`).
 - Attribute cost is triangular: `score * (score + 1) / 2` (`calculateAttributeCost`). Max attribute by level in `getMaxAttributeValue`.
-- Max HP = `10 + 2 * (Fortitude + Presence + Will)` plus Tough as Nails and `customHealthBuff` (`calculateMaxHP`). HP is tracked via `totalDamageTaken` and `lethalDamage` so it survives form changes.
+- Hit points live in `client/hp.js` (`window.OLHitPoints`, pure functions, tested by `server/test/hp.test.js`); script.js only reads inputs, calls it and stores the result (`commitHP`). Max HP = `10 + 2 * (Fortitude + Presence + Will)` plus 5 per tier of Tough as Nails and `customHealthBuff` (`calculateMaxHP` -> `OLHitPoints.baseMaxHP`). A character stores two counters shared by all its forms, `totalDamageTaken` (normal damage) and `lethalDamage`; `baseMaxHP`, `maxHP = baseMaxHP - lethalDamage` and `currentHP = maxHP - totalDamageTaken` are derived from them (`updateMaxHP`), so HP survives form and attribute changes. Rules implemented there: HP stays between 0 and the maximum, lethal damage is capped at the base maximum and untouched by healing/rest, attacks deal at least 3 damage, a conscious character keeps 1 HP when changing form. Change HP only through `OLHitPoints`, and add a test when a rule changes.
 - Defenses in `updateDefenseStats`, with equipment/feat/boon-bane modifiers from `getEquipmentBonus`, `getFeatBonus`, `getBoonsBanesBonus`, and feat-based attribute substitution in `getEffectiveAttributeScore`.
 - Many feats and banes have hard-coded special handling by name (e.g. `hasFeat('...')`, `add<Bane>Effects` / `remove<Bane>Effects` for conditions like Blinded, Fatigued, Provoked). When renaming database entries, grep script.js for the literal name.
 
