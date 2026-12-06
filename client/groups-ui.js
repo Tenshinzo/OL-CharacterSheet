@@ -34,6 +34,10 @@
   let listError = null;
   let detailError = null;
   let loadSeq = 0;              // guards against stale async renders
+  let detailTab = 'characters'; // group page: 'members' | 'characters' | 'equipment' | 'settings'
+  let equipmentQuery = '';      // GM equipment overview: search text
+  let equipmentEquippedOnly = false;
+  const equipmentCollapsed = new Set(); // character ids whose equipment is folded away
 
   // ---- helpers --------------------------------------------------------------
   function esc(value) {
@@ -279,17 +283,59 @@
     return `
       ${renderHeader(g.name, '#/groups', 'Back to Groups', subtitle, titleHtml)}
       ${detailError ? renderError(detailError, 'reload-detail') : ''}
-      <div class="cloud-stack">
-      ${isGm ? renderInviteSection(g) : ''}
-      ${renderMembersSection(g, me, isGm)}
-      ${renderCharactersSection(g, me, isGm)}
-      ${isGm ? `
+      ${renderDetailTabs(g, isGm)}
+      <div class="cloud-stack groups-tab-body" role="tabpanel">
+      ${renderDetailTabBody(g, me, isGm)}
+      </div>`;
+  }
+
+  // The sections of the group page, one per tab. Players see two of them.
+  function detailTabs(g, isGm) {
+    const members = Array.isArray(g.members) ? g.members.length : 0;
+    const characters = Array.isArray(g.characters) ? g.characters.length : 0;
+    const tabs = [
+      { key: 'members', icon: 'fa-users', label: 'Members', count: members },
+      { key: 'characters', icon: 'fa-scroll', label: 'Characters', count: characters },
+    ];
+    if (isGm) {
+      tabs.push({ key: 'equipment', icon: 'fa-shield-alt', label: 'Equipment' });
+      tabs.push({ key: 'settings', icon: 'fa-cog', label: 'Settings' });
+    }
+    return tabs;
+  }
+
+  function activeDetailTab(g, isGm) {
+    const tabs = detailTabs(g, isGm);
+    return tabs.some((t) => t.key === detailTab) ? detailTab : 'characters';
+  }
+
+  function renderDetailTabs(g, isGm) {
+    const active = activeDetailTab(g, isGm);
+    return `
+      <div class="nav-tabs groups-tabs" role="tablist" aria-label="Group sections">
+        ${detailTabs(g, isGm).map((t) => `
+          <button type="button" class="nav-tab${t.key === active ? ' active' : ''}" role="tab" aria-selected="${t.key === active}" data-action="detail-tab" data-tab="${t.key}">
+            <i class="fas ${t.icon}"></i> ${t.label}${t.count !== undefined ? ` <span class="groups-tab-count">${t.count}</span>` : ''}
+          </button>`).join('')}
+      </div>`;
+  }
+
+  function renderDetailTabBody(g, me, isGm) {
+    switch (activeDetailTab(g, isGm)) {
+      case 'members':
+        return (isGm ? renderInviteSection(g) : '') + renderMembersSection(g, me, isGm);
+      case 'equipment':
+        return renderEquipmentSection(g);
+      case 'settings':
+        return `
         <section class="panel">
           <div class="section-header"><h3><i class="fas fa-triangle-exclamation"></i> Danger zone</h3></div>
           <p class="field-help">Deleting the group removes all members and character assignments. Characters themselves are not deleted.</p>
           <button type="button" class="btn btn-danger" data-action="delete-group" ${busy ? 'disabled' : ''}><i class="fas fa-trash"></i> Delete group</button>
-        </section>` : ''}
-      </div>`;
+        </section>`;
+      default:
+        return renderCharactersSection(g, me, isGm);
+    }
   }
 
   function renderInviteSection(g) {
@@ -421,6 +467,90 @@
           <div class="button-row">${buttons.join('')}</div>
         </div>
       </div>`;
+  }
+
+  // ---- party equipment (GM) -------------------------------------------------
+  // What every character of the group carries. The data is what the app has
+  // already loaded for the GM (app.characters); nothing extra is fetched.
+
+  function renderEquipmentSection(g) {
+    return `
+      <section>
+        <div class="section-header"><h3><i class="fas fa-shield-alt"></i> Party equipment</h3></div>
+        <div class="form-inline party-equipment-filter mb-lg">
+          <input type="search" id="groupsEquipmentSearch" data-input="equipment-search" value="${esc(equipmentQuery)}" placeholder="Search equipment…" aria-label="Search the party's equipment">
+          <label><input type="checkbox" data-input="equipment-equipped" ${equipmentEquippedOnly ? 'checked' : ''}> Equipped only</label>
+          <span class="button-row party-equipment-fold">
+            <button type="button" class="btn btn-secondary btn-small" data-action="equipment-collapse-all"><i class="fas fa-compress-alt"></i> Collapse all</button>
+            <button type="button" class="btn btn-secondary btn-small" data-action="equipment-expand-all"><i class="fas fa-expand-alt"></i> Expand all</button>
+          </span>
+        </div>
+        <div id="groupsEquipmentBody">${renderEquipmentBody(g)}</div>
+      </section>`;
+  }
+
+  function renderEquipmentBody(g) {
+    const E = window.OLEquipment;
+    const a = app();
+    const members = (Array.isArray(g.characters) ? g.characters : []).map((c) => ({ id: c.id, ownerName: c.ownerName }));
+    if (!E || !a) return '<p class="empty-note">Equipment is not available right now.</p>';
+    if (!members.length) return '<p class="empty-note">No characters have been added to this group yet.</p>';
+    const rows = E.partyEquipment(a.characters || [], members);
+    const missing = members.length - rows.filter((r) => !r.companionOf).length;
+    const filtering = !!equipmentQuery.trim() || equipmentEquippedOnly;
+
+    const html = rows.map((row) => {
+      const items = row.items.filter((item) => (!equipmentEquippedOnly || item.equipped) && E.matches(item, equipmentQuery));
+      if (filtering && !items.length) return '';
+      const total = row.items.length;
+      const list = items.length
+        ? `<div class="entry-list party-equipment-list" role="list">${items.map(renderEquipmentItem).join('')}</div>`
+        : '<p class="empty-note">Carries nothing.</p>';
+      // A search shows its matches even in a folded block.
+      const collapsed = !filtering && equipmentCollapsed.has(row.characterId);
+      return `
+        <div class="party-equipment-character mb-lg">
+          <div class="subheading collapsible-header" data-action="equipment-toggle" data-id="${esc(row.characterId)}" role="button" tabindex="0" aria-expanded="${!collapsed}" title="${collapsed ? 'Show' : 'Hide'} this character's equipment">
+            <h4><i class="fas fa-chevron-down collapse-icon${collapsed ? ' collapsed' : ''}"></i> <i class="fas ${row.companionOf ? 'fa-paw' : 'fa-user-shield'}"></i> ${esc(row.name)}
+              <span class="text-secondary">${esc(row.companionOf ? 'companion of ' + row.companionOf : row.ownerName)}</span></h4>
+            <span class="tag">${filtering ? items.length + ' of ' + total : total} ${total === 1 ? 'item' : 'items'}</span>
+            <span class="tag${row.equippedCount ? ' tag--good' : ''}">${row.equippedCount} equipped</span>
+            <span class="tag">Wealth ${esc(row.wealthScore)}</span>
+            <button type="button" class="btn btn-secondary btn-small" data-action="open-char" data-id="${esc(row.characterId)}" data-mode="view"><i class="fas fa-eye"></i> Open</button>
+          </div>
+          <div class="collapsible-content${collapsed ? ' collapsed' : ''}">${list}</div>
+        </div>`;
+    }).join('');
+
+    const note = missing > 0
+      ? `<p class="field-help">${missing} character${missing === 1 ? ' is' : 's are'} not loaded yet; reload the page to see ${missing === 1 ? 'it' : 'them'}.</p>`
+      : '';
+    return (html || '<p class="empty-note">Nothing matches the search.</p>') + note;
+  }
+
+  function renderEquipmentItem(item) {
+    const E = window.OLEquipment;
+    const quantity = E.quantityOf(item);
+    const facts = E.summary(item);
+    const description = String(item.effects || '').trim();
+    return `
+      <div class="entry party-equipment-item equipment-item--${esc(E.colorOf(item))}${item.equipped ? ' equipped' : ''}" role="listitem">
+        <div class="entry-head">
+          <div>
+            <div class="entry-title"><i class="fas ${esc(E.iconOf(item).icon)}"></i> ${esc(item.name || 'Unnamed')}${(quantity !== 1 || E.isExpendable(item)) ? ` <span class="text-secondary">×${quantity}</span>` : ''}
+              ${item.equipped ? '<span class="tag tag--good">Equipped</span>' : ''}</div>
+            <div class="entry-sub">${esc(item.type || 'item')}${description ? ' · ' + esc(description.length > 160 ? description.slice(0, 157) + '…' : description) : ''}</div>
+          </div>
+          ${facts.length ? `<div class="party-equipment-facts">${facts.map((f) => `<span class="tag">${esc(f)}</span>`).join('')}</div>` : ''}
+        </div>
+      </div>`;
+  }
+
+  // Redraw only the list, so the search field keeps its focus.
+  function refreshEquipmentBody() {
+    const body = document.getElementById('groupsEquipmentBody');
+    if (!body || view !== 'detail' || !currentGroup) return;
+    body.innerHTML = renderEquipmentBody(currentGroup);
   }
 
   // ---- render dispatcher ----------------------------------------------------
@@ -569,7 +699,7 @@
   async function handleRegenerateCode() {
     const g = currentGroup;
     if (!g) return;
-    if (!window.confirm('Generate a new invite code? The old code stops working immediately.')) return;
+    if (!(await window.OLDialogs.confirm({ title: 'Generate a new invite code?', message: 'The old code stops working immediately.', confirmLabel: 'Generate', danger: false }))) return;
     const res = await runMutation(() => groupsApi().regenerateCode(g.id), 'New invite code generated');
     if (!res) return;
     currentGroup = { ...g, inviteCode: res.inviteCode || g.inviteCode };
@@ -580,7 +710,7 @@
   async function handleDeleteGroup() {
     const g = currentGroup;
     if (!g) return;
-    if (!window.confirm(`Delete the group "${g.name}"? Members lose access and all character assignments are removed. This cannot be undone.`)) return;
+    if (!(await window.OLDialogs.confirm({ title: 'Delete group?', message: `"${g.name}" will be deleted. Members lose access and all character assignments are removed.\n\nThis cannot be undone.`, confirmLabel: 'Delete group' }))) return;
     const res = await runMutation(() => groupsApi().remove(g.id), `Group "${g.name}" deleted`);
     if (!res) return;
     uncacheGroup(g.id);
@@ -592,7 +722,7 @@
   async function handleRemoveMember(userId, userName) {
     const g = currentGroup;
     if (!g || !userId) return;
-    if (!window.confirm(`Remove ${userName || 'this player'} from "${g.name}"? Their characters are removed from the group as well.`)) return;
+    if (!(await window.OLDialogs.confirm({ title: 'Remove player?', message: `${userName || 'This player'} will be removed from "${g.name}". Their characters are removed from the group as well.`, confirmLabel: 'Remove' }))) return;
     const res = await runMutation(() => groupsApi().removeMember(g.id, userId), `${userName || 'Player'} removed`);
     if (!res) return;
     refreshApp();
@@ -603,7 +733,7 @@
     const g = currentGroup;
     const me = currentUser();
     if (!g || !me) { notify('You must be logged in', 'warning'); return; }
-    if (!window.confirm(`Leave the group "${g.name}"? Your characters are removed from the group.`)) return;
+    if (!(await window.OLDialogs.confirm({ title: 'Leave group?', message: `You will leave "${g.name}". Your characters are removed from the group.`, confirmLabel: 'Leave' }))) return;
     const res = await runMutation(() => groupsApi().removeMember(g.id, me.id), `You left "${g.name}"`);
     if (!res) return;
     uncacheGroup(g.id);
@@ -628,7 +758,7 @@
   async function handleUnassign(characterId, name) {
     const g = currentGroup;
     if (!g || !characterId) return;
-    if (!window.confirm(`Remove "${name || 'this character'}" from "${g.name}"?`)) return;
+    if (!(await window.OLDialogs.confirm({ title: 'Remove character from group?', message: `"${name || 'This character'}" will be removed from "${g.name}". The character itself is not deleted.`, confirmLabel: 'Remove' }))) return;
     const res = await runMutation(() => groupsApi().unassignCharacter(g.id, characterId), 'Character removed from the group');
     if (!res) return;
     if (res.group) { currentGroup = res.group; cacheGroup(res.group); render(); }
@@ -670,6 +800,27 @@
         break;
       case 'reload-detail':
         if (currentGroupId) showDetail(currentGroupId);
+        break;
+      case 'equipment-toggle': {
+        const id = target.dataset.id || '';
+        if (equipmentCollapsed.has(id)) equipmentCollapsed.delete(id); else equipmentCollapsed.add(id);
+        refreshEquipmentBody();
+        // Keep the keyboard focus on the heading that was toggled.
+        [...document.querySelectorAll('#groupsEquipmentBody [data-action="equipment-toggle"]')].find((el) => el.dataset.id === id)?.focus({ preventScroll: true });
+        break;
+      }
+      case 'equipment-collapse-all':
+        for (const el of document.querySelectorAll('#groupsEquipmentBody [data-action="equipment-toggle"]')) equipmentCollapsed.add(el.dataset.id || '');
+        refreshEquipmentBody();
+        break;
+      case 'equipment-expand-all':
+        equipmentCollapsed.clear();
+        refreshEquipmentBody();
+        break;
+      case 'detail-tab':
+        detailTab = target.dataset.tab || 'characters';
+        render();
+        page.querySelector('.groups-tabs .nav-tab.active')?.focus({ preventScroll: true });
         break;
       case 'rename-start':
         renaming = true;
@@ -725,6 +876,16 @@
   function onInput(ev) {
     const el = ev.target;
     if (!(el instanceof HTMLInputElement) || !page || !page.contains(el)) return;
+    if (el.dataset.input === 'equipment-search') {
+      equipmentQuery = el.value;
+      refreshEquipmentBody();
+      return;
+    }
+    if (el.dataset.input === 'equipment-equipped') {
+      equipmentEquippedOnly = el.checked;
+      refreshEquipmentBody();
+      return;
+    }
     if (el.classList.contains('groups-code-input')) {
       const pos = el.selectionStart;
       const cleaned = el.value.toUpperCase().replace(/[^A-Z0-9]/g, '').slice(0, 8);
@@ -737,6 +898,12 @@
   }
 
   function onKeydown(ev) {
+    // Enter or Space on a folding heading acts like a click.
+    if ((ev.key === 'Enter' || ev.key === ' ') && ev.target instanceof Element && ev.target.matches('[data-action="equipment-toggle"]')) {
+      ev.preventDefault();
+      ev.target.click();
+      return;
+    }
     if (ev.key === 'Escape' && renaming && page && page.contains(ev.target)) {
       renaming = false;
       render();
@@ -759,6 +926,13 @@
       // List view or another group: keep the cache fresh; rerender only when visible.
       loadGroups().then(() => { if (isPageVisible() && view === 'list') render(); }).catch(() => {});
     });
+    // A player changed a character: the app applies the update first, then
+    // the equipment overview is redrawn from it.
+    for (const type of ['character.created', 'character.updated', 'character.deleted', 'characters.refresh']) {
+      ws.on(type, () => {
+        if (mounted && view === 'detail' && isPageVisible()) setTimeout(refreshEquipmentBody, 150);
+      });
+    }
     ws.on('group.deleted', (msg) => {
       const id = msg?.groupId;
       if (!mounted || id == null) return;

@@ -10,6 +10,16 @@
  * sync() after programmatic value changes) and writes choices back with a
  * bubbling `change` event.
  *
+ * Every <select> of the app gets this widget automatically: the ones in the
+ * page at start, and any that are added later (a MutationObserver on the
+ * body). A select marked `data-native`, or one with `multiple` / `size`, is
+ * left alone. Because the select stays the source of truth, existing code
+ * needs no changes: setting `.value` / `.selectedIndex` (or `option.selected`)
+ * from code updates the widget, hiding or showing the select (inline
+ * `display`, `hidden`) hides or shows the widget, and `select.focus()` moves
+ * the focus to it. The select's own classes are mirrored on the widget as
+ * `cs--<class>` so layout rules can address it.
+ *
  * Keyboard: Enter/Space/ArrowDown opens; arrows, Home/End, PageUp/PageDown move;
  * Enter picks; Escape/Tab close. Long lists get a filter field at the top.
  */
@@ -72,6 +82,9 @@
     select.setAttribute('tabindex', '-1');
     select.setAttribute('aria-hidden', 'true');
     select.insertAdjacentElement('afterend', root);
+    select.classList.forEach((name) => { if (name !== 'cs-native') root.classList.add('cs--' + name); });
+    // Code that focuses the select means the visible control.
+    select.focus = (options) => button.focus(options);
 
     let items = [];      // [{ option, li }] of the rendered (visible) options
     let active = -1;     // index into items
@@ -88,6 +101,9 @@
       root.classList.toggle('is-placeholder', !chosen || chosen.value === '');
       root.classList.toggle('is-unmet', !!chosen && optionState(chosen) === 'unmet');
       root.classList.toggle('is-disabled', select.disabled);
+      root.classList.toggle('is-invalid', select.classList.contains('is-invalid') || select.classList.contains('error'));
+      // Follow code that hides or shows the select itself.
+      root.hidden = select.hidden || select.style.display === 'none';
       button.disabled = select.disabled;
       if (select.disabled) close();
       if (!popup.hidden) renderList();
@@ -258,7 +274,7 @@
     filter.addEventListener('keydown', onKey);
     filter.addEventListener('input', renderList);
     select.addEventListener('change', sync);
-    new MutationObserver(sync).observe(select, { childList: true, subtree: true, attributes: true, attributeFilter: ['disabled', 'class'] });
+    new MutationObserver(sync).observe(select, { childList: true, subtree: true, attributes: true, attributeFilter: ['disabled', 'class', 'style', 'hidden'] });
 
     const widget = { root, button, sync, open, close };
     select._customSelect = widget;
@@ -271,5 +287,55 @@
     if (select && select._customSelect) select._customSelect.sync();
   }
 
-  window.OLCustomSelect = { enhance, sync };
+  // ---- every select of the app ----------------------------------------------
+
+  function wanted(select) {
+    return select instanceof HTMLSelectElement && select.dataset.customSelect !== 'on' &&
+      !select.hasAttribute('data-native') && !select.multiple && !(select.size > 1);
+  }
+
+  function enhanceAll(scope) {
+    const rootNode = scope || document;
+    if (rootNode instanceof HTMLSelectElement) { if (wanted(rootNode)) enhance(rootNode); return; }
+    if (!rootNode.querySelectorAll) return;
+    rootNode.querySelectorAll('select').forEach((select) => { if (wanted(select)) enhance(select); });
+  }
+
+  // Setting the value from code fires no event: tell the widget.
+  function patchProperty(proto, name, selectOf) {
+    const desc = Object.getOwnPropertyDescriptor(proto, name);
+    if (!desc || !desc.set || !desc.configurable) return;
+    Object.defineProperty(proto, name, {
+      configurable: true,
+      enumerable: desc.enumerable,
+      get: desc.get,
+      set(value) {
+        desc.set.call(this, value);
+        const select = selectOf(this);
+        if (select && select._customSelect) select._customSelect.sync();
+      },
+    });
+  }
+  patchProperty(HTMLSelectElement.prototype, 'value', (el) => el);
+  patchProperty(HTMLSelectElement.prototype, 'selectedIndex', (el) => el);
+  patchProperty(HTMLOptionElement.prototype, 'selected', (el) => el.closest('select'));
+
+  function start() {
+    enhanceAll(document);
+    new MutationObserver((records) => {
+      for (const record of records) {
+        for (const node of record.addedNodes) {
+          if (node.nodeType === 1) enhanceAll(node);
+        }
+      }
+    }).observe(document.body, { childList: true, subtree: true });
+    // A form reset changes values without events.
+    document.addEventListener('reset', (event) => {
+      setTimeout(() => event.target.querySelectorAll && event.target.querySelectorAll('select').forEach(sync), 0);
+    });
+  }
+  if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', start);
+  else start();
+
+  window.OLCustomSelect = { enhance, enhanceAll, sync };
 })();
