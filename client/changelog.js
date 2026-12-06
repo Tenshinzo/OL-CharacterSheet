@@ -17,6 +17,14 @@
  */
 window.OL_CHANGELOG = [
     {
+        version: '1.3.1',
+        date: '2026-12-06',
+        fixes: [
+            'Changing the tier of a feat now updates and saves the used and remaining feat points, also for imported characters and older feats.',
+            'Alternate forms and companions check tier changes against their own feat point budget.',
+        ],
+    },
+    {
         version: '1.3.0',
         date: '2026-12-06',
         summary: 'Damage and healing follow the Open Legend rules.',
