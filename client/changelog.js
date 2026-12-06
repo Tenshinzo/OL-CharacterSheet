@@ -17,6 +17,13 @@
  */
 window.OL_CHANGELOG = [
     {
+        version: '1.5.2',
+        date: '2026-12-06',
+        fixes: [
+            'The Demoralized bane is now available to characters who can invoke it with Persuasion.',
+        ],
+    },
+    {
         version: '1.5.1',
         date: '2026-12-06',
         fixes: [
