@@ -17,6 +17,14 @@
  */
 window.OL_CHANGELOG = [
     {
+        version: '1.3.0',
+        date: '2026-12-06',
+        features: [
+            'Password fields on the sign-in, registration and password reset pages have an eye button that shows or hides what you typed.',
+        ],
+        fixes: [],
+    },
+    {
         version: '1.2.0',
         date: '2026-12-06',
         summary: 'A tidier character sheet and this changelog.',

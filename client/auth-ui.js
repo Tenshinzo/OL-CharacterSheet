@@ -195,6 +195,8 @@
   }
 
   function onLoginPageClick(ev) {
+    const toggle = ev.target.closest('[data-password-toggle]');
+    if (toggle) { togglePasswordVisibility(toggle); return; }
     const link = ev.target.closest('[data-auth-view]');
     if (!link) return;
     ev.preventDefault();
@@ -323,6 +325,25 @@
     });
   }
 
+  // Eye button inside a .password-field; toggled by onLoginPageClick.
+  function passwordToggleHtml() {
+    return '<button type="button" class="password-toggle" data-password-toggle aria-label="Show password" aria-pressed="false" title="Show password">' +
+      '<i class="fas fa-eye"></i></button>';
+  }
+
+  function togglePasswordVisibility(btn) {
+    const input = btn.closest('.password-field')?.querySelector('input');
+    if (!input) return;
+    const show = input.type === 'password';
+    input.type = show ? 'text' : 'password';
+    const label = show ? 'Hide password' : 'Show password';
+    btn.setAttribute('aria-pressed', String(show));
+    btn.setAttribute('aria-label', label);
+    btn.title = label;
+    const icon = btn.querySelector('i');
+    if (icon) icon.className = show ? 'fas fa-eye-slash' : 'fas fa-eye';
+  }
+
   function loginViewHtml() {
     return brandHtml('Sign in to sync your characters across devices') +
       tabsHtml('login') +
@@ -334,7 +355,10 @@
         '</div>' +
         '<div class="form-group">' +
           '<label for="authLoginPassword">Password</label>' +
-          '<input id="authLoginPassword" name="password" type="password" autocomplete="current-password" required placeholder="Your password">' +
+          '<div class="password-field">' +
+            '<input id="authLoginPassword" name="password" type="password" autocomplete="current-password" required placeholder="Your password">' +
+            passwordToggleHtml() +
+          '</div>' +
         '</div>' +
         '<button type="submit" class="btn btn-primary btn-block"><i class="fas fa-sign-in-alt"></i> Sign in</button>' +
         '<div class="auth-links"><a href="#/forgot-password" data-auth-view="forgot">Forgot password?</a></div>' +
@@ -358,7 +382,10 @@
         '</div>' +
         '<div class="form-group">' +
           '<label for="authRegPassword">Password</label>' +
-          '<input id="authRegPassword" name="password" type="password" autocomplete="new-password" required minlength="8" placeholder="At least 8 characters">' +
+          '<div class="password-field">' +
+            '<input id="authRegPassword" name="password" type="password" autocomplete="new-password" required minlength="8" placeholder="At least 8 characters">' +
+            passwordToggleHtml() +
+          '</div>' +
           '<p class="field-help">Minimum 8 characters.</p>' +
         '</div>' +
         '<div class="form-group">' +
@@ -405,11 +432,17 @@
         (hasToken ? '<div class="alert alert--error auth-error" role="alert" style="display:none"></div>' : '') +
         '<div class="form-group">' +
           '<label for="authResetPassword">New password</label>' +
-          '<input id="authResetPassword" name="password" type="password" autocomplete="new-password" required minlength="8" placeholder="At least 8 characters"' + (hasToken ? '' : ' disabled') + '>' +
+          '<div class="password-field">' +
+            '<input id="authResetPassword" name="password" type="password" autocomplete="new-password" required minlength="8" placeholder="At least 8 characters"' + (hasToken ? '' : ' disabled') + '>' +
+            passwordToggleHtml() +
+          '</div>' +
         '</div>' +
         '<div class="form-group">' +
           '<label for="authResetConfirm">Confirm new password</label>' +
-          '<input id="authResetConfirm" name="confirm" type="password" autocomplete="new-password" required minlength="8" placeholder="Repeat the password"' + (hasToken ? '' : ' disabled') + '>' +
+          '<div class="password-field">' +
+            '<input id="authResetConfirm" name="confirm" type="password" autocomplete="new-password" required minlength="8" placeholder="Repeat the password"' + (hasToken ? '' : ' disabled') + '>' +
+            passwordToggleHtml() +
+          '</div>' +
         '</div>' +
         '<button type="submit" class="btn btn-primary btn-block"' + (hasToken ? '' : ' disabled') + '><i class="fas fa-key"></i> Save password</button>' +
         '<div class="auth-links"><a href="#/forgot-password" data-auth-view="forgot">Request a new link</a> · <a href="#/login" data-auth-view="login">Sign in</a></div>' +

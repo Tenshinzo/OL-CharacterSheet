@@ -513,6 +513,44 @@ input[type="checkbox"] + label,
     margin: 0;
 }
 
+/* Password input with a show / hide (eye) button at its right edge. */
+.password-field {
+    position: relative;
+}
+
+.password-field > input {
+    padding-right: var(--control-h);
+}
+
+.password-toggle {
+    position: absolute;
+    top: 0;
+    right: 0;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    width: var(--control-h);
+    height: var(--control-h);
+    padding: 0;
+    font-size: var(--text-sm);
+    color: var(--ink-faint);
+    background: none;
+    border: 0;
+    border-radius: var(--radius);
+    cursor: pointer;
+    transition: color 0.12s;
+}
+
+.password-toggle:hover,
+.password-toggle[aria-pressed="true"] {
+    color: var(--ink);
+}
+
+.password-toggle:focus-visible {
+    outline: none;
+    box-shadow: var(--focus-ring);
+}
+
 /* Grid of checkbox options (weapon properties, attributes, ...). */
 .check-grid,
 .universal-properties-grid,
