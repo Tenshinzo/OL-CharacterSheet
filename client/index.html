@@ -620,11 +620,12 @@
                                     <button id="lethalDamageBtn" class="btn btn-danger view-mode-btn">Lethal Damage</button>
                                     <button id="lethalHealBtn" class="btn btn-success view-mode-btn">Lethal Heal</button>
                                 </div>
+                                <p class="field-help" id="lethalHealingHint"></p>
                             </div>
                         </div>
                         <div class="reset-controls form-inline">
-                            <button id="resetHPBtn" class="btn btn-warning btn-small view-mode-btn">Reset HP</button>
-                            <button id="resetLethalBtn" class="btn btn-warning btn-small view-mode-btn">Reset Lethal</button>
+                            <button id="resetHPBtn" class="btn btn-warning btn-small view-mode-btn" title="Ten minutes of rest after combat: hit points return to their maximum. Lethal damage stays.">Rest (full HP)</button>
+                            <button id="resetLethalBtn" class="btn btn-warning btn-small view-mode-btn" title="Remove all lethal damage at once">Reset Lethal</button>
                             <span class="custom-health-buff form-inline">
                                 <label for="customHealthBuff">Custom Health Buff</label>
                                 <input type="number" id="customHealthBuff" min="0" max="999" value="0" class="custom-health-input">
@@ -1611,6 +1612,7 @@
     </footer>
 
     <script src="gameDatabase.js"></script>
+    <script src="hp.js"></script>
     <script src="api.js"></script>
     <script src="auth-ui.js"></script>
     <script src="groups-ui.js"></script>
