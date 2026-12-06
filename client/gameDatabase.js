@@ -3061,7 +3061,7 @@ const GAME_DATABASE = {
         {
             baseActionName: "Your Turn",
             actionDuration: "Detailed Explanation",
-            description: "Combat is played in rounds of about six seconds, and every combatant gets one turn per round. On your turn you can take:<br><b>One major action</b>, which you may trade for a second move action,<br><b>one move action</b>, and<br><b>any number of minor actions</b>, but each kind of minor action only once.<br>Instead of all of these you can take <b>one focus action</b>. Interrupt actions happen on other characters' turns and cost your next major action. Free actions come from feats, perks or boons and don't count against these limits."
+            description: "Combat is played in rounds of about six seconds, and every combatant gets one turn per round. On your turn you can take:<br><b>One major action</b>, which you may trade for a second move action,<br><b>one move action</b>, and<br><b>any number of minor actions</b>, but each kind of minor action only once: draw or sheathe a weapon, retrieve an item on your person, sustain a boon, make a Perception roll to observe or a Learning roll to recall something, open a door or chest, make an opportunity attack (on an enemy's turn), or another small action your GM allows.<br>Instead of all of these you can take <b>one focus action</b>. Interrupt actions happen on other characters' turns and cost your next major action. Free actions come from feats, perks or boons and don't count against these limits."
         },
         {
             baseActionName: "Initiative and Surprise",

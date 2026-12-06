@@ -761,6 +761,9 @@ class CharacterSheetApp {
         render();
     }
 
+    // Legend points only change the number itself, so a click stores it and
+    // syncs (debounced) without re-reading the whole sheet: spamming +/- stays
+    // instant.
     setLegendPoints(points) {
         if (!this.currentCharacter) return;
         const next = Math.max(0, Math.min(10, points));
@@ -768,35 +771,17 @@ class CharacterSheetApp {
         this.currentCharacter.legendPoints = next;
         document.getElementById('legendPoints').textContent = next;
         this.syncLegendPointsToRelatedCharacters();
-        this.autoSave();
+        this.saveCharacters();
     }
 
     decreaseLegendPoints() {
         if (!this.currentCharacter) return;
-        
-        if (this.currentCharacter.legendPoints > 0) {
-            this.currentCharacter.legendPoints--;
-            document.getElementById('legendPoints').textContent = this.currentCharacter.legendPoints;
-            
-            // Sync legend points to related characters
-            this.syncLegendPointsToRelatedCharacters();
-            
-            this.autoSave();
-        }
+        this.setLegendPoints((this.currentCharacter.legendPoints || 0) - 1);
     }
 
     increaseLegendPoints() {
         if (!this.currentCharacter) return;
-        
-        if (this.currentCharacter.legendPoints < 10) {
-            this.currentCharacter.legendPoints++;
-            document.getElementById('legendPoints').textContent = this.currentCharacter.legendPoints;
-            
-            // Sync legend points to related characters
-            this.syncLegendPointsToRelatedCharacters();
-            
-            this.autoSave();
-        }
+        this.setLegendPoints((this.currentCharacter.legendPoints || 0) + 1);
     }
 
     // Setup auto-save functionality (only for important fields)
@@ -2010,11 +1995,7 @@ class CharacterSheetApp {
                 relatedChar.legendPoints = this.currentCharacter.legendPoints;
             }
         });
-        
-        if (relatedCharacters.length > 0) {
-            this.saveCharacters();
-            
-        }
+        // The caller saves (once) afterwards.
     }
 
     // Get actual available attribute points for any character
@@ -11628,6 +11609,11 @@ class CharacterSheetApp {
         C.ws.on('close', () => { if (this.cloud.ready) this.cloud.hadDisconnect = true; });
 
         C.sync.on('unauthenticated', () => this.handleSessionLost());
+        // Remember the version our own writes produced, so a later refresh does
+        // not re-apply (and re-render) characters that did not change.
+        C.sync.on('flushed', ({ entries }) => (entries || []).forEach(e => {
+            if (e && e.id && this.characterMeta[e.id]) this.setCharacterMeta(e.id, { version: e.version });
+        }));
         C.sync.on('rejected', (err) => this.showNotification('Server rejected a change: ' + (err?.message || 'unknown error'), 'error'));
         C.sync.on('status', ({ status }) => {
             if (status === 'offline' && !this.cloud.offlineNotified) {
@@ -11884,6 +11870,10 @@ class CharacterSheetApp {
         const json = JSON.stringify(incoming);
         let local = this.characters.find(c => c.id === entry.id);
         const existed = !!local;
+        // Our own newer change of this character is still on its way to the
+        // server: an older server state must not overwrite it (the value would
+        // jump back while clicking fast). Our write wins anyway.
+        if (local && window.OLCloud.sync.isPending && window.OLCloud.sync.isPending(entry.id)) return;
         if (local) {
             if (this.cloud.snapshot.get(entry.id) === json) {
                 this.setCharacterMeta(entry.id, { version: entry.version });
