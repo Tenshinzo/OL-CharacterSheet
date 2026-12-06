@@ -6966,14 +6966,7 @@ class CharacterSheetApp {
             customInputDiv.style.display = 'block';
             
             // Restore default textarea HTML if it was replaced by a dropdown
-            let textarea = document.getElementById('featCustomInputField');
-            if (!textarea) {
-                customInputDiv.innerHTML = `
-                    <label for="featCustomInputField">Optional Details:</label>
-                    <textarea id="featCustomInputField" placeholder="Enter optional details for this feat..." class="editable-only"></textarea>
-                `;
-                textarea = document.getElementById('featCustomInputField');
-            }
+            const textarea = this.ensureFeatCustomTextarea();
             
             // Update label and placeholder based on whether custom input is required
             const label = customInputDiv.querySelector('label');
@@ -14735,14 +14728,30 @@ class CharacterSheetApp {
         `;
     }
 
+    // Make sure #featCustomInput holds the label + textarea (feat selection clears it,
+    // and the dropdown-based feats replace it). Returns the textarea.
+    ensureFeatCustomTextarea() {
+        const customInputDiv = document.getElementById('featCustomInput');
+        let textarea = document.getElementById('featCustomInputField');
+        if (!textarea) {
+            customInputDiv.innerHTML = `
+                <label for="featCustomInputField">Optional Details:</label>
+                <textarea id="featCustomInputField" placeholder="Enter optional details for this feat..." class="editable-only"></textarea>
+            `;
+            textarea = document.getElementById('featCustomInputField');
+        }
+        return textarea;
+    }
+
     // Show custom input for Alternate Form feat
     showAlternateFormCustomInput() {
         const customInputDiv = document.getElementById('featCustomInput');
         customInputDiv.style.display = 'block';
         
-        // Update label and placeholder for alternate form name
+        // The container is emptied on every feat selection, so the name field has to be recreated here
+        const textarea = this.ensureFeatCustomTextarea();
         const label = customInputDiv.querySelector('label');
-        const textarea = document.getElementById('featCustomInputField');
+        textarea.value = '';
         
         if (label) {
             label.textContent = 'Alternate Form Name:';
@@ -14758,9 +14767,10 @@ class CharacterSheetApp {
         const customInputDiv = document.getElementById('featCustomInput');
         customInputDiv.style.display = 'block';
         
-        // Update label and placeholder for companion name
+        // The container is emptied on every feat selection, so the name field has to be recreated here
+        const textarea = this.ensureFeatCustomTextarea();
         const label = customInputDiv.querySelector('label');
-        const textarea = document.getElementById('featCustomInputField');
+        textarea.value = '';
         
         if (label) {
             label.textContent = 'Companion Name:';

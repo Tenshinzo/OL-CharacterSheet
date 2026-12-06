@@ -17,6 +17,13 @@
  */
 window.OL_CHANGELOG = [
     {
+        version: '1.5.2',
+        date: '2026-12-06',
+        fixes: [
+            'Taking the Alternate Form or Companion feat shows the name field again, so the new form or companion can be created.',
+        ],
+    },
+    {
         version: '1.5.1',
         date: '2026-12-06',
         fixes: [
