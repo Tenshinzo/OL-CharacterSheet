@@ -17,12 +17,21 @@
  */
 window.OL_CHANGELOG = [
     {
-        version: '1.3.1',
+        version: '1.4.1',
         date: '2026-12-06',
         fixes: [
             'Changing the tier of a feat now updates and saves the used and remaining feat points, also for imported characters and older feats.',
             'Alternate forms and companions check tier changes against their own feat point budget.',
         ],
+    },
+    {
+        version: '1.4.0',
+        date: '2026-12-06',
+        features: [
+            'The list of all boons, banes, feats, perks and flaws now opens in its own tab, so you can keep it open next to your character.',
+            'The character sheet has a "List of Options" button that opens this list.',
+        ],
+        fixes: [],
     },
     {
         version: '1.3.0',
