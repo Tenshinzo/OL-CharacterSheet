@@ -17,6 +17,19 @@
  */
 window.OL_CHANGELOG = [
     {
+        version: '1.4.0',
+        date: '2026-12-06',
+        summary: 'A notes board for your campaign.',
+        features: [
+            'New "Notes" tab on the character sheet: a free board for campaign notes. Add note cards with a title, text and colour, and move and resize them.',
+            'Give each note an icon that says what it is about: a person, a house, a monster, a weapon, a clue and many more.',
+            'Connect notes with lines: drag from one of the dots on the edge of a note onto another note.',
+            'The board can be moved and zoomed, and works in view mode and in edit mode.',
+            'Notes are saved with the character, synced live across your devices and shared by all alternate forms. Your GM can see them like the rest of the sheet. They are not part of the export or the PDF.',
+        ],
+        fixes: [],
+    },
+    {
         version: '1.3.0',
         date: '2026-12-06',
         summary: 'Damage and healing follow the Open Legend rules.',

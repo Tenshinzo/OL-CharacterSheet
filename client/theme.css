@@ -1363,6 +1363,379 @@ input[type="checkbox"] + label,
     --accent: var(--wax);
 }
 
+/* Notes board (notes-board.js): a pannable surface with note cards joined by
+   lines. Positions and sizes of the cards are set from JS. */
+.notes-toolbar {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: var(--s2);
+    margin: 0 0 var(--s2);
+}
+
+.notes-zoom {
+    display: inline-flex;
+    align-items: center;
+    gap: var(--s1);
+    margin-left: auto;
+}
+
+.notes-zoom-label {
+    min-width: 3rem;
+    text-align: center;
+    font-size: var(--text-sm);
+    font-variant-numeric: lining-nums tabular-nums;
+    color: var(--ink-soft);
+}
+
+.notes-viewport {
+    position: relative;
+    height: clamp(22rem, 68vh, 46rem);
+    overflow: hidden;
+    cursor: grab;
+    touch-action: none;
+    user-select: none;
+    background:
+        radial-gradient(circle, rgba(42, 33, 24, 0.22) 1px, transparent 1.5px) 0 0 / 24px 24px,
+        var(--surface);
+    border: var(--border);
+    border-radius: var(--radius);
+    box-shadow: inset 0 1px 4px rgba(42, 33, 24, 0.12);
+}
+
+.notes-viewport:focus-visible {
+    outline: none;
+    box-shadow: var(--focus-ring);
+}
+
+.notes-viewport.is-panning {
+    cursor: grabbing;
+}
+
+.notes-world {
+    position: absolute;
+    top: 0;
+    left: 0;
+    width: 0;
+    height: 0;
+    transform-origin: 0 0;
+}
+
+.notes-empty {
+    position: absolute;
+    inset: 0;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    margin: 0;
+    padding: var(--s4);
+    text-align: center;
+    pointer-events: none;
+}
+
+.notes-empty[hidden] {
+    display: none;
+}
+
+.notes-links {
+    position: absolute;
+    top: 0;
+    left: 0;
+    width: 1px;
+    height: 1px;
+    overflow: visible;
+}
+
+.notes-link {
+    cursor: pointer;
+}
+
+.notes-link-line {
+    stroke: var(--ink-soft);
+    stroke-width: 2;
+    stroke-linecap: round;
+    pointer-events: none;
+}
+
+.notes-link-hit {
+    stroke: transparent;
+    stroke-width: 16;
+    stroke-linecap: round;
+}
+
+.notes-link:hover .notes-link-line {
+    stroke: var(--ink);
+}
+
+.notes-link.is-selected .notes-link-line {
+    stroke: var(--wax);
+    stroke-width: 3;
+    stroke-dasharray: 6 5;
+}
+
+.note-card {
+    --accent: var(--rule);
+    position: absolute;
+    display: flex;
+    flex-direction: column;
+    cursor: default;
+    color: var(--ink);
+    background: var(--vellum-light);
+    border: 1px solid var(--rule);
+    border-radius: var(--radius);
+    box-shadow: var(--shadow-md);
+}
+
+.note-card--plain { --accent: var(--rule); }
+.note-card--green { --accent: var(--verdigris); }
+.note-card--red { --accent: var(--wax); }
+.note-card--gold { --accent: var(--brass); }
+.note-card--purple { --accent: var(--plum); }
+.note-card--brown { --accent: var(--umber); }
+.note-card--blue { --accent: var(--iron); }
+
+/* The card being edited lies on top of its neighbours. */
+.note-card:focus-within {
+    z-index: 1;
+}
+
+.note-card.is-dragging {
+    z-index: 2;
+    box-shadow: var(--shadow-lg);
+}
+
+/* Connection points: a dot in the middle of each side. Dragging from one
+   onto another card connects the two. Shown while the card is hovered or
+   edited, and always on touch screens. */
+.note-card-port {
+    position: absolute;
+    z-index: 1;
+    width: 0.8rem;
+    height: 0.8rem;
+    margin: -0.4rem 0 0 -0.4rem;
+    cursor: crosshair;
+    touch-action: none;
+    background: var(--vellum-light);
+    border: 2px solid var(--ink-soft);
+    border-radius: 50%;
+    opacity: 0;
+    transition: opacity 0.12s, background-color 0.12s;
+}
+
+/* Larger area to grab than the dot itself. */
+.note-card-port::after {
+    content: "";
+    position: absolute;
+    inset: -0.5rem;
+}
+
+.note-card-port--top { top: 0; left: 50%; }
+.note-card-port--bottom { top: 100%; left: 50%; }
+.note-card-port--left { top: 50%; left: 0; }
+.note-card-port--right { top: 50%; left: 100%; }
+
+.note-card:hover .note-card-port,
+.note-card:focus-within .note-card-port,
+.note-card.is-link-source .note-card-port {
+    opacity: 1;
+}
+
+@media (hover: none) {
+    .note-card-port {
+        opacity: 1;
+    }
+}
+
+.note-card-port:hover {
+    background: var(--brass-light);
+    border-color: var(--ink);
+}
+
+/* While a line is being dragged: the card it comes from and the card it
+   would be dropped on. */
+.note-card.is-link-source {
+    z-index: 2;
+}
+
+.note-card.is-link-target {
+    outline: 3px solid var(--brass);
+    outline-offset: 2px;
+}
+
+.notes-board.is-linking .note-card:not(.is-link-source) .note-card-port {
+    opacity: 0;
+}
+
+.notes-link-draft {
+    stroke: var(--brass-dark);
+    stroke-width: 2;
+    stroke-dasharray: 6 5;
+    stroke-linecap: round;
+    pointer-events: none;
+}
+
+.note-card-bar {
+    flex: 0 0 auto;
+    height: 0.9rem;
+    cursor: move;
+    touch-action: none;
+    background: var(--accent);
+    border-radius: 2px 2px 0 0;
+}
+
+.note-card-head {
+    flex: 0 0 auto;
+    display: flex;
+    align-items: center;
+    gap: var(--s1);
+    padding: var(--s1) var(--s1) 0 var(--s1);
+}
+
+.note-card-head .icon-btn,
+.note-card-head .remove-item {
+    font-size: 0.8rem;
+}
+
+/* Icon beside the title: says what the note is about and opens the menu. */
+.note-card-head .note-card-kind {
+    font-size: 0.9rem;
+    color: var(--ink);
+    background: transparent;
+    border-color: transparent;
+}
+
+.note-card-head .note-card-kind:hover,
+.note-card-head .note-card-kind[aria-expanded="true"] {
+    color: var(--ink);
+    background: var(--surface-strong);
+    border-color: var(--rule);
+}
+
+.note-card.is-menu-open {
+    z-index: 3;
+}
+
+.note-icon-menu {
+    position: absolute;
+    z-index: 2;
+    top: 2.9rem;
+    left: var(--s1);
+    display: grid;
+    grid-template-columns: repeat(6, var(--control-h-sm));
+    gap: 3px;
+    padding: var(--s2);
+    background: var(--vellum-light);
+    border: 1px solid #8f7a52;
+    border-radius: var(--radius);
+    box-shadow: var(--shadow-lg);
+}
+
+.note-icon-option {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    width: var(--control-h-sm);
+    height: var(--control-h-sm);
+    padding: 0;
+    font-size: 0.9rem;
+    color: var(--ink-soft);
+    background: transparent;
+    border: 1px solid transparent;
+    border-radius: var(--radius);
+    cursor: pointer;
+}
+
+.note-icon-option:hover,
+.note-icon-option:focus-visible {
+    outline: none;
+    color: var(--ink);
+    background: var(--surface-strong);
+    border-color: var(--rule);
+}
+
+.note-icon-option.is-selected {
+    color: var(--wax-text);
+    background: var(--wax);
+    border-color: var(--wax-dark);
+}
+
+.note-card-title,
+.note-card-text {
+    width: 100%;
+    min-width: 0;
+    color: var(--ink);
+    background: transparent;
+    border: 1px solid transparent;
+    border-radius: var(--radius);
+    box-shadow: none;
+    user-select: text;
+}
+
+.note-card-title {
+    flex: 1 1 auto;
+    height: var(--control-h-sm);
+    padding: 0 var(--s1);
+    font-family: var(--font-caps);
+    font-size: var(--text-base);
+    letter-spacing: 0.03em;
+}
+
+.note-card-text {
+    flex: 1 1 auto;
+    min-height: 0;
+    height: auto;
+    margin: 0;
+    padding: var(--s1) var(--s2);
+    font-size: var(--text-sm);
+    line-height: 1.4;
+    resize: none;
+}
+
+.note-card-title:hover:not(:focus),
+.note-card-text:hover:not(:focus) {
+    border-color: var(--rule-light);
+}
+
+.note-card-foot {
+    flex: 0 0 auto;
+    display: flex;
+    align-items: center;
+    gap: 5px;
+    padding: var(--s1) 1.4rem var(--s1) var(--s2);
+}
+
+.note-swatch {
+    width: 0.85rem;
+    height: 0.85rem;
+    padding: 0;
+    background: var(--accent);
+    border: 1px solid rgba(42, 33, 24, 0.45);
+    border-radius: 50%;
+    cursor: pointer;
+    opacity: 0.55;
+}
+
+.note-swatch:hover,
+.note-swatch.is-selected {
+    opacity: 1;
+}
+
+.note-swatch.is-selected {
+    box-shadow: 0 0 0 2px var(--vellum-light), 0 0 0 3px var(--ink-soft);
+}
+
+.note-card-resize {
+    position: absolute;
+    right: 0;
+    bottom: 0;
+    width: 1.2rem;
+    height: 1.2rem;
+    cursor: nwse-resize;
+    touch-action: none;
+    background: linear-gradient(135deg, transparent 55%, var(--rule) 55% 65%, transparent 65% 75%, var(--rule) 75% 85%, transparent 85%);
+    border-radius: 0 0 var(--radius) 0;
+}
+
 /* 10. Modals & popups ----------------------------------------------------- */
 
 .modal,
