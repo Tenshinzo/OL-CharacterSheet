@@ -19,6 +19,16 @@ Every change a user can notice must be recorded in `client/changelog.js` as part
 - Write for players, not developers: one short, understandable sentence per change, in English, without file or function names. Leave out purely internal work (refactoring, tests, CI, deploy).
 - The topmost release's `version` is the app version shown in the header (`window.OL_APP_VERSION`). Add to the topmost release while it has not been deployed to production yet; otherwise start a new release above it. New features raise the minor version (1.2.0 -> 1.3.0), fix-only releases the patch version (1.2.0 -> 1.2.1). Set `date` (YYYY-MM-DD) to the day of the change.
 
+## Working on issues
+
+Issues on GitHub (`Tenshinzo/OL-CharacterSheet`) are the unit of work. These steps apply whenever work on an issue starts, before the first code change:
+
+1. **Check that nobody else is on it.** Look at the issue's assignees and status and for open pull requests or branches that reference it (`gh issue view <n> --json assignees,state,projectItems`, `gh pr list --search "<n> in:title,body"`, `git branch -r | grep "/<n>-"`). If it is assigned to someone other than the current git user, is already "In progress" for someone else, or has an open PR or branch by someone else, stop and warn the user: say who is on it and what exists, and continue only after they confirm.
+2. **Claim it.** Set the issue's status to "In progress" and assign it to the GitHub account of the current git user (`gh issue edit <n> --add-assignee @me`).
+3. If either step cannot be done (missing permission or token scope), say so instead of skipping it silently.
+
+Branches are named `feature/<issue>-short-description` or `fix/<issue>-short-description` and start from an up-to-date `main`.
+
 ## Running locally
 
 ```
