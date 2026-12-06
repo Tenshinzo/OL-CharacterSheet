@@ -12,7 +12,8 @@
  *
  * card: { id, x, y, w, h, title, text, color, icon }   (world coordinates, px;
  *       icon is a key of ICONS and says what the note is about)
- * link: { id, from, to }                         (card ids, undirected)
+ * link: { id, from, to, fromSide, toSide }       (card ids and the connection
+ *       point on each card: 'top' | 'right' | 'bottom' | 'left'; undirected)
  *
  * The position and zoom of the view are per device (localStorage), not part
  * of the board, so panning does not cause saves.
@@ -88,6 +89,41 @@
         return Math.random().toString(36).slice(2, 10) + Date.now().toString(36).slice(-4);
     }
 
+    // The connection points of a card: the middle of each side.
+    const SIDES = ['top', 'right', 'bottom', 'left'];
+    function portPoint(card, side) {
+        const cx = card.x + card.w / 2, cy = card.y + card.h / 2;
+        if (side === 'top') return { x: cx, y: card.y };
+        if (side === 'bottom') return { x: cx, y: card.y + card.h };
+        if (side === 'left') return { x: card.x, y: cy };
+        return { x: card.x + card.w, y: cy };
+    }
+
+    // The connection point of a card that is closest to a point.
+    function nearestSide(card, x, y) {
+        let best = SIDES[0], bestDist = Infinity;
+        for (const side of SIDES) {
+            const p = portPoint(card, side);
+            const d = (p.x - x) * (p.x - x) + (p.y - y) * (p.y - y);
+            if (d < bestDist) { best = side; bestDist = d; }
+        }
+        return best;
+    }
+
+    // The pair of connection points of two cards that are closest to each other.
+    function autoSides(a, b) {
+        let best = { fromSide: 'right', toSide: 'left' }, bestDist = Infinity;
+        if (!a || !b) return best;
+        for (const fromSide of SIDES) {
+            for (const toSide of SIDES) {
+                const p = portPoint(a, fromSide), q = portPoint(b, toSide);
+                const d = (p.x - q.x) * (p.x - q.x) + (p.y - q.y) * (p.y - q.y);
+                if (d < bestDist) { best = { fromSide, toSide }; bestDist = d; }
+            }
+        }
+        return best;
+    }
+
     function normalizeCard(raw) {
         if (!raw || typeof raw !== 'object' || typeof raw.id !== 'string' || !raw.id) return null;
         return {
@@ -126,7 +162,14 @@
             const key = linkKey(from, to);
             if (seen.has(key)) continue;
             seen.add(key);
-            links.push({ id: typeof l.id === 'string' && l.id ? l.id.slice(0, 40) : newId(), from, to });
+            // Links stored without connection points get the pair that faces each other.
+            const auto = autoSides(cards.find((c) => c.id === from), cards.find((c) => c.id === to));
+            links.push({
+                id: typeof l.id === 'string' && l.id ? l.id.slice(0, 40) : newId(),
+                from, to,
+                fromSide: SIDES.includes(l.fromSide) ? l.fromSide : auto.fromSide,
+                toSide: SIDES.includes(l.toSide) ? l.toSide : auto.toSide,
+            });
         }
         return { cards, links };
     }
@@ -165,7 +208,7 @@
     }
 
     // Connects two cards, or disconnects them if they already are.
-    function toggleLink(board, a, b) {
+    function toggleLink(board, a, b, fromSide, toSide) {
         const next = normalize(board);
         const existing = findLink(next, a, b);
         if (existing) {
@@ -174,14 +217,25 @@
         }
         const has = (id) => next.cards.some((c) => c.id === id);
         if (a === b || !has(a) || !has(b) || next.links.length >= LIMITS.links) return next;
-        next.links.push({ id: newId(), from: a, to: b });
+        const auto = autoSides(next.cards.find((c) => c.id === a), next.cards.find((c) => c.id === b));
+        next.links.push({
+            id: newId(), from: a, to: b,
+            fromSide: SIDES.includes(fromSide) ? fromSide : auto.fromSide,
+            toSide: SIDES.includes(toSide) ? toSide : auto.toSide,
+        });
         return next;
     }
 
-    // Connects two cards; connected cards stay connected.
-    function addLink(board, a, b) {
+    // Connects card a at `fromSide` with card b at `toSide`. Two cards have at
+    // most one connection: connecting them again moves it to the new points.
+    function addLink(board, a, b, fromSide, toSide) {
         const next = normalize(board);
-        return findLink(next, a, b) ? next : toggleLink(next, a, b);
+        const existing = findLink(next, a, b);
+        if (!existing) return toggleLink(next, a, b, fromSide, toSide);
+        const sideOf = (cardId) => (cardId === a ? fromSide : toSide);
+        if (SIDES.includes(sideOf(existing.from))) existing.fromSide = sideOf(existing.from);
+        if (SIDES.includes(sideOf(existing.to))) existing.toSide = sideOf(existing.to);
+        return next;
     }
 
     function removeLink(board, id) {
@@ -211,20 +265,12 @@
         return { x: cx + dx * scale, y: cy + dy * scale };
     }
 
-    // The connection points of a card: the middle of each side.
-    const SIDES = ['top', 'right', 'bottom', 'left'];
-    function portPoint(card, side) {
-        const cx = card.x + card.w / 2, cy = card.y + card.h / 2;
-        if (side === 'top') return { x: cx, y: card.y };
-        if (side === 'bottom') return { x: cx, y: card.y + card.h };
-        if (side === 'left') return { x: card.x, y: cy };
-        return { x: card.x + card.w, y: cy };
-    }
-
-    // End points of the line between two cards (from edge to edge).
-    function linkLine(a, b) {
-        const p1 = edgePoint(a, b.x + b.w / 2, b.y + b.h / 2);
-        const p2 = edgePoint(b, a.x + a.w / 2, a.y + a.h / 2);
+    // End points of a link's line: from connection point to connection point.
+    // Without a link (or without sides on it) the closest pair is used.
+    function linkLine(a, b, link) {
+        const auto = autoSides(a, b);
+        const p1 = portPoint(a, link && SIDES.includes(link.fromSide) ? link.fromSide : auto.fromSide);
+        const p2 = portPoint(b, link && SIDES.includes(link.toSide) ? link.toSide : auto.toSide);
         return { x1: p1.x, y1: p1.y, x2: p2.x, y2: p2.y };
     }
 
@@ -250,6 +296,44 @@
             zoom,
             x: Math.round((width - b.w * zoom) / 2 - b.x * zoom),
             y: Math.round((height - b.h * zoom) / 2 - b.y * zoom),
+        };
+    }
+
+    // Undo / redo. Boards are values that are never changed in place, so the
+    // history simply keeps the earlier ones. record() is called with the board
+    // as it is before a change. Changes that share a `key` and follow each
+    // other within `mergeMs` (typing in one field) form a single step.
+    function createHistory(limit, mergeMs) {
+        const max = limit || 100;
+        const merge = mergeMs === undefined ? 1500 : mergeMs;
+        let past = [], future = [];
+        let lastKey = null, lastTime = 0;
+        return {
+            record(board, key, now) {
+                const t = now === undefined ? Date.now() : now;
+                if (key && key === lastKey && t - lastTime < merge) { lastTime = t; return; }
+                past.push(board);
+                if (past.length > max) past.shift();
+                future = [];
+                lastKey = key || null;
+                lastTime = t;
+            },
+            // Both take the current board and return the one to show, or null.
+            undo(current) {
+                if (!past.length) return null;
+                future.push(current);
+                lastKey = null;
+                return past.pop();
+            },
+            redo(current) {
+                if (!future.length) return null;
+                past.push(current);
+                lastKey = null;
+                return future.pop();
+            },
+            canUndo: () => past.length > 0,
+            canRedo: () => future.length > 0,
+            clear() { past = []; future = []; lastKey = null; },
         };
     }
 
@@ -280,6 +364,9 @@
         let selectedLink = null;     // link id
         const cardEls = new Map();   // card id -> element
         let iconMenu = null;         // { id, el } while the icon menu of a card is open
+        const history = createHistory();
+        const isMac = /Mac|iPhone|iPad/.test((root.navigator && root.navigator.platform) || '');
+        const undoKeys = isMac ? '\u2318Z' : 'Ctrl+Z';
 
         host.textContent = '';
         const rootEl = el('div', 'notes-board');
@@ -297,7 +384,9 @@
         const fitBtn = el('button', 'btn btn-small', { type: 'button', title: 'Show all notes' });
         fitBtn.textContent = 'Show all';
         zoomBox.append(zoomOut, zoomLabel, zoomIn, fitBtn);
-        toolbar.append(addBtn, unlinkBtn, zoomBox);
+        const undoBtn = iconButton('icon-btn', 'fa-undo', 'Undo (' + undoKeys + ')');
+        const redoBtn = iconButton('icon-btn', 'fa-redo', 'Redo (' + (isMac ? '\u21e7\u2318Z' : 'Ctrl+Y') + ')');
+        toolbar.append(addBtn, undoBtn, redoBtn, unlinkBtn, zoomBox);
 
         const hint = el('p', 'field-help notes-hint');
         const viewport = el('div', 'notes-viewport', { tabindex: '0', 'aria-label': 'Notes board' });
@@ -312,7 +401,7 @@
         rootEl.append(toolbar, hint, viewport);
         host.appendChild(rootEl);
 
-        const DEFAULT_HINT = 'Drag a note by its coloured bar, drag the board to move around. To connect two notes, drag from a dot on the edge of one onto the other.';
+        const DEFAULT_HINT = 'Drag a note by its coloured bar, drag the board to move around. To connect two notes, drag from a dot on the edge of one to a dot on the other.';
         const setHint = (text) => { hint.textContent = text || DEFAULT_HINT; };
         setHint();
 
@@ -374,6 +463,31 @@
 
         // -- rendering ----------------------------------------------------------
 
+        function updateHistoryButtons() {
+            undoBtn.disabled = !history.canUndo();
+            redoBtn.disabled = !history.canRedo();
+        }
+
+        // Remember the board as it is now, before it is changed.
+        function remember(key) {
+            history.record(board, key);
+            updateHistoryButtons();
+        }
+
+        function stepHistory(direction) {
+            const next = direction === 'undo' ? history.undo(board) : history.redo(board);
+            updateHistoryButtons();
+            if (!next) return;
+            closeIconMenu();
+            selectedLink = null;
+            // The field being typed in is not overwritten by render(); give it up.
+            if (rootEl.contains(document.activeElement) && document.activeElement !== viewport) document.activeElement.blur();
+            board = next;
+            render();
+            setHint();
+            emit();
+        }
+
         function emit() {
             if (typeof opts.onChange === 'function') opts.onChange(normalize(board));
         }
@@ -410,13 +524,14 @@
                 node.appendChild(port);
             }
 
-            title.addEventListener('input', () => { board = updateCard(board, card.id, { title: title.value }); emit(); });
-            text.addEventListener('input', () => { board = updateCard(board, card.id, { text: text.value }); emit(); });
+            title.addEventListener('input', () => { remember('title:' + card.id); board = updateCard(board, card.id, { title: title.value }); emit(); });
+            text.addEventListener('input', () => { remember('text:' + card.id); board = updateCard(board, card.id, { text: text.value }); emit(); });
             remove.addEventListener('click', (ev) => { ev.stopPropagation(); deleteCard(card.id); });
             kind.addEventListener('click', (ev) => { ev.stopPropagation(); toggleIconMenu(card.id); });
             foot.addEventListener('click', (ev) => {
                 const sw = ev.target.closest('[data-color]');
                 if (!sw) return;
+                remember();
                 board = updateCard(board, card.id, { color: sw.getAttribute('data-color') });
                 render();
                 emit();
@@ -458,7 +573,7 @@
             for (const l of board.links) {
                 const a = byId.get(l.from), b = byId.get(l.to);
                 if (!a || !b) continue;
-                const p = linkLine(a, b);
+                const p = linkLine(a, b, l);
                 const g = document.createElementNS(SVG_NS, 'g');
                 g.setAttribute('class', 'notes-link' + (l.id === selectedLink ? ' is-selected' : ''));
                 for (const cls of ['notes-link-hit', 'notes-link-line']) {
@@ -524,6 +639,7 @@
                 option.addEventListener('click', (ev) => {
                     ev.stopPropagation();
                     closeIconMenu();
+                    remember();
                     board = updateCard(board, id, { icon: info.key });
                     render();
                     emit();
@@ -548,6 +664,7 @@
                 setHint(`The board is full (${LIMITS.cards} notes).`);
                 return;
             }
+            remember();
             board = res.board;
             render();
             emit();
@@ -567,15 +684,17 @@
         function deleteCard(id) {
             const card = board.cards.find((c) => c.id === id);
             if (!card) return;
-            const filled = card.title.trim() || card.text.trim();
-            if (filled && typeof root.confirm === 'function' && !root.confirm('Delete this note?')) return;
+            // No confirmation: a deleted note comes back with Undo.
+            remember();
             board = removeCard(board, id);
             render();
             emit();
+            setHint('Note deleted. Bring it back with Undo (' + undoKeys + ').');
         }
 
         function removeSelectedLink() {
             if (!selectedLink) return;
+            remember();
             board = removeLink(board, selectedLink);
             selectedLink = null;
             render();
@@ -600,6 +719,7 @@
             const onMove = (e) => {
                 const dx = (e.clientX - start.x) / view.zoom, dy = (e.clientY - start.y) / view.zoom;
                 if (!moved && Math.abs(dx) + Math.abs(dy) < 2) return;
+                if (!moved) remember();
                 moved = true;
                 const patch = mode === 'move'
                     ? { x: start.card.x + dx, y: start.card.y + dy }
@@ -640,25 +760,42 @@
             selectedLink = null;
             rootEl.classList.add('is-linking');
             node.classList.add('is-link-source');
-            setHint('Drop the line on the note you want to connect.');
-            let target = null;
+            port.classList.add('is-port-source');
+            setHint('Drop the line on a dot of the note you want to connect.');
+            let target = null;           // { id, side } of the connection point aimed at
 
+            // The connection point aimed at: the one closest to the pointer on
+            // the card under it. The dots stick out of the card, so a card also
+            // counts while the pointer is on one of its dots.
             const targetAt = (e) => {
                 const hit = document.elementFromPoint(e.clientX, e.clientY);
                 const cardEl = hit && hit.closest ? hit.closest('.note-card') : null;
                 const tid = cardEl && rootEl.contains(cardEl) ? cardEl.getAttribute('data-id') : null;
-                return tid && tid !== id ? tid : null;
+                const tcard = tid && tid !== id ? board.cards.find((c) => c.id === tid) : null;
+                if (!tcard) return null;
+                const p = toWorld(e.clientX, e.clientY);
+                return { id: tid, side: nearestSide(tcard, p.x, p.y) };
             };
-            const mark = (tid) => {
-                if (tid === target) return;
-                if (target && cardEls.get(target)) cardEls.get(target).classList.remove('is-link-target');
-                target = tid;
-                if (target && cardEls.get(target)) cardEls.get(target).classList.add('is-link-target');
+            const portEl = (t) => (t && cardEls.get(t.id) ? cardEls.get(t.id).querySelector('.note-card-port--' + t.side) : null);
+            const mark = (t) => {
+                if (target && t && target.id === t.id && target.side === t.side) return;
+                if (target) {
+                    const old = cardEls.get(target.id);
+                    if (old) old.classList.remove('is-link-target');
+                    if (portEl(target)) portEl(target).classList.remove('is-port-target');
+                }
+                target = t;
+                if (target) {
+                    cardEls.get(target.id).classList.add('is-link-target');
+                    if (portEl(target)) portEl(target).classList.add('is-port-target');
+                }
             };
             const onMove = (e) => {
-                const p = toWorld(e.clientX, e.clientY);
-                draft.setAttribute('x2', p.x); draft.setAttribute('y2', p.y);
                 mark(targetAt(e));
+                // The line snaps to the connection point it would be attached to.
+                const tcard = target && board.cards.find((c) => c.id === target.id);
+                const p = tcard ? portPoint(tcard, target.side) : toWorld(e.clientX, e.clientY);
+                draft.setAttribute('x2', p.x); draft.setAttribute('y2', p.y);
             };
             const finish = (e, cancelled) => {
                 port.removeEventListener('pointermove', onMove);
@@ -669,12 +806,15 @@
                 draft.remove();
                 rootEl.classList.remove('is-linking');
                 node.classList.remove('is-link-source');
+                port.classList.remove('is-port-source');
                 setHint();
                 if (!dropOn) { renderLinks(); return; }
-                const before = board.links.length;
-                board = addLink(board, id, dropOn);
+                const next = addLink(board, id, dropOn.id, side, dropOn.side);
+                if (JSON.stringify(next.links) === JSON.stringify(board.links)) { renderLinks(); return; }
+                remember();
+                board = next;
                 render();
-                if (board.links.length !== before) emit();
+                emit();
             };
             const onUp = (e) => finish(e, false);
             const onCancel = (e) => finish(e, true);
@@ -762,6 +902,25 @@
             }
         });
 
+        // Undo / redo by keyboard, whenever the board is on screen. In a text
+        // field the browser's own undo of the typing applies instead.
+        function onUndoKey(ev) {
+            if (!(ev.ctrlKey || ev.metaKey) || ev.altKey) return;
+            const key = String(ev.key || '').toLowerCase();
+            const redo = (key === 'z' && ev.shiftKey) || key === 'y';
+            if (!redo && key !== 'z') return;
+            if (!rootEl.getClientRects().length) return;
+            const t = ev.target;
+            const editable = t && (t.isContentEditable || /^(INPUT|TEXTAREA|SELECT)$/.test(t.tagName || ''));
+            if (editable) return;
+            ev.preventDefault();
+            stepHistory(redo ? 'redo' : 'undo');
+        }
+        document.addEventListener('keydown', onUndoKey);
+        undoBtn.addEventListener('click', () => stepHistory('undo'));
+        redoBtn.addEventListener('click', () => stepHistory('redo'));
+        updateHistoryButtons();
+
         addBtn.addEventListener('click', addCardInView);
         unlinkBtn.addEventListener('click', removeSelectedLink);
         zoomIn.addEventListener('click', () => zoomAt(ZOOM.step));
@@ -782,15 +941,21 @@
                     selectedLink = null;
                     setHint();
                     view = { x: 0, y: 0, zoom: 1 };
+                    history.clear();
+                } else if (!equal(next, board)) {
+                    // Changed from outside (another device, the GM): the steps
+                    // recorded here no longer lead back to what is shown.
+                    history.clear();
                 }
                 board = normalize(next);
+                updateHistoryButtons();
                 render();
                 ensureView();
             },
             getBoard: () => normalize(board),
             // Call when the board becomes visible (its tab was opened).
             refresh() { ensureView(); applyView(); },
-            destroy() { host.textContent = ''; cardEls.clear(); },
+            destroy() { document.removeEventListener('keydown', onUndoKey); host.textContent = ''; cardEls.clear(); },
         };
     }
 
@@ -799,7 +964,8 @@
         emptyBoard, normalize, isEmpty, equal,
         addCard, updateCard, removeCard,
         SIDES, findLink, addLink, toggleLink, removeLink,
-        bounds, edgePoint, portPoint, linkLine, freeSpot, fitView,
+        createHistory,
+        bounds, edgePoint, portPoint, nearestSide, autoSides, linkLine, freeSpot, fitView,
         mount,
     };
 });

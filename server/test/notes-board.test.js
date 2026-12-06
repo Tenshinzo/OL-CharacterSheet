@@ -16,7 +16,7 @@ describe('normalize', () => {
   });
 
   test('keeps a valid board unchanged', () => {
-    const board = { cards: [card('a', { title: 'Tavern', text: 'Meet the informant', color: 'gold' }), card('b', { x: 400, y: -80 })], links: [{ id: 'l1', from: 'a', to: 'b' }] };
+    const board = { cards: [card('a', { title: 'Tavern', text: 'Meet the informant', color: 'gold' }), card('b', { x: 400, y: -80 })], links: [{ id: 'l1', from: 'a', to: 'b', fromSide: 'top', toSide: 'bottom' }] };
     assert.deepEqual(NB.normalize(board), board);
   });
 
@@ -54,6 +54,13 @@ describe('normalize', () => {
       links: [{ id: '1', from: 'a', to: 'b' }, { id: '2', from: 'b', to: 'a' }, { id: '3', from: 'a', to: 'a' }, { id: '4', from: 'a', to: 'zzz' }, null, { id: '5', from: 'b', to: 'c' }],
     });
     assert.deepEqual(out.links.map((l) => l.id), ['1', '5']);
+  });
+
+  test('a link stored without connection points gets the pair that faces each other', () => {
+    const beside = NB.normalize({ cards: [card('a'), card('b', { x: 500 })], links: [{ id: 'l', from: 'a', to: 'b' }] });
+    assert.deepEqual([beside.links[0].fromSide, beside.links[0].toSide], ['right', 'left']);
+    const below = NB.normalize({ cards: [card('a'), card('b', { y: 500 })], links: [{ id: 'l', from: 'a', to: 'b', fromSide: 'diagonal', toSide: 7 }] });
+    assert.deepEqual([below.links[0].fromSide, below.links[0].toSide], ['bottom', 'top']);
   });
 
   test('caps the number of cards', () => {
@@ -140,12 +147,32 @@ describe('links', () => {
     assert.equal(NB.toggleLink(boardOf('a', 'b'), 'a', 'ghost').links.length, 0);
   });
 
-  test('addLink connects two cards and leaves connected cards connected', () => {
-    const once = NB.addLink(boardOf('a', 'b'), 'a', 'b');
-    assert.equal(once.links.length, 1);
-    const twice = NB.addLink(once, 'b', 'a');
-    assert.equal(twice.links.length, 1);
-    assert.equal(twice.links[0].id, once.links[0].id);
+  test('addLink connects two cards at the given connection points', () => {
+    const board = NB.addLink(boardOf('a', 'b'), 'a', 'b', 'top', 'bottom');
+    assert.equal(board.links.length, 1);
+    assert.deepEqual({ ...board.links[0], id: 0 }, { id: 0, from: 'a', to: 'b', fromSide: 'top', toSide: 'bottom' });
+  });
+
+  test('addLink without connection points picks the pair that faces each other', () => {
+    const board = NB.addLink(boardOf('a', 'b'), 'a', 'b');
+    assert.deepEqual([board.links[0].fromSide, board.links[0].toSide], ['right', 'left']);
+  });
+
+  test('connecting the same two cards again moves the one connection', () => {
+    const once = NB.addLink(boardOf('a', 'b'), 'a', 'b', 'top', 'bottom');
+    const again = NB.addLink(once, 'a', 'b', 'left', 'right');
+    assert.equal(again.links.length, 1);
+    assert.equal(again.links[0].id, once.links[0].id);
+    assert.deepEqual([again.links[0].fromSide, again.links[0].toSide], ['left', 'right']);
+  });
+
+  test('connecting again from the other card keeps each point on its own card', () => {
+    const once = NB.addLink(boardOf('a', 'b'), 'a', 'b', 'top', 'bottom');
+    // dragged from b (left point) to a (right point): the link is still stored a -> b
+    const again = NB.addLink(once, 'b', 'a', 'left', 'right');
+    assert.equal(again.links.length, 1);
+    assert.deepEqual([again.links[0].from, again.links[0].fromSide], ['a', 'right']);
+    assert.deepEqual([again.links[0].to, again.links[0].toSide], ['b', 'left']);
   });
 
   test('addLink refuses a self link and a missing card', () => {
@@ -190,7 +217,31 @@ describe('geometry', () => {
     assert.deepEqual(NB.portPoint(c, 'left'), { x: 100, y: 90 });
   });
 
-  test('linkLine runs from edge to edge between two cards', () => {
+  test('nearestSide is the connection point closest to a point', () => {
+    const c = card('a', { x: 0, y: 0, w: 200, h: 100 });
+    assert.equal(NB.nearestSide(c, 100, -30), 'top');
+    assert.equal(NB.nearestSide(c, 260, 50), 'right');
+    assert.equal(NB.nearestSide(c, 100, 140), 'bottom');
+    assert.equal(NB.nearestSide(c, -5, 60), 'left');
+    assert.equal(NB.nearestSide(c, 190, 55), 'right', 'also from inside the card');
+  });
+
+  test('autoSides picks the two points that face each other', () => {
+    const a = card('a', { x: 0, y: 0, w: 200, h: 100 });
+    assert.deepEqual(NB.autoSides(a, card('b', { x: 500, y: 0, w: 200, h: 100 })), { fromSide: 'right', toSide: 'left' });
+    assert.deepEqual(NB.autoSides(a, card('b', { x: -500, y: 0, w: 200, h: 100 })), { fromSide: 'left', toSide: 'right' });
+    assert.deepEqual(NB.autoSides(a, card('b', { x: 0, y: 400, w: 200, h: 100 })), { fromSide: 'bottom', toSide: 'top' });
+    assert.deepEqual(NB.autoSides(a, card('b', { x: 0, y: -400, w: 200, h: 100 })), { fromSide: 'top', toSide: 'bottom' });
+  });
+
+  test('linkLine runs from connection point to connection point', () => {
+    const a = card('a', { x: 0, y: 0, w: 200, h: 100 });
+    const b = card('b', { x: 500, y: 0, w: 200, h: 100 });
+    assert.deepEqual(NB.linkLine(a, b, { fromSide: 'top', toSide: 'bottom' }), { x1: 100, y1: 0, x2: 600, y2: 100 });
+    assert.deepEqual(NB.linkLine(a, b, { fromSide: 'right', toSide: 'left' }), { x1: 200, y1: 50, x2: 500, y2: 50 });
+  });
+
+  test('linkLine without stored points uses the pair that faces each other', () => {
     const a = card('a', { x: 0, y: 0, w: 200, h: 100 });
     const b = card('b', { x: 500, y: 0, w: 200, h: 100 });
     assert.deepEqual(NB.linkLine(a, b), { x1: 200, y1: 50, x2: 500, y2: 50 });
@@ -250,6 +301,93 @@ describe('icons', () => {
     const board = NB.updateCard(boardOf('a'), 'a', { icon: 'weapon' });
     assert.equal(board.cards[0].icon, 'weapon');
     assert.equal(NB.updateCard(board, 'a', { icon: 'nope' }).cards[0].icon, 'note');
+  });
+});
+
+describe('undo history', () => {
+  const b = (n) => ({ cards: [card('c' + n)], links: [] });
+
+  test('undo returns the board from before the change, redo the one after', () => {
+    const h = NB.createHistory();
+    assert.equal(h.canUndo(), false);
+    assert.equal(h.undo(b(1)), null);
+    h.record(b(1));                       // 1 -> 2
+    h.record(b(2));                       // 2 -> 3
+    assert.deepEqual(h.undo(b(3)), b(2));
+    assert.deepEqual(h.undo(b(2)), b(1));
+    assert.equal(h.canUndo(), false);
+    assert.deepEqual(h.redo(b(1)), b(2));
+    assert.deepEqual(h.redo(b(2)), b(3));
+    assert.equal(h.canRedo(), false);
+    assert.equal(h.redo(b(3)), null);
+  });
+
+  test('a deleted note comes back with its text and its lines', () => {
+    const h = NB.createHistory();
+    let board = NB.updateCard(boardOf('a', 'b'), 'a', { title: 'Long note', text: 'x'.repeat(1500) });
+    board = NB.addLink(board, 'a', 'b', 'right', 'left');
+    h.record(board);
+    const afterDelete = NB.removeCard(board, 'a');
+    assert.equal(afterDelete.cards.length, 1);
+    assert.equal(afterDelete.links.length, 0);
+    const restored = h.undo(afterDelete);
+    assert.deepEqual(restored, board);
+    assert.equal(restored.cards[0].text.length, 1500);
+    assert.equal(restored.links.length, 1);
+  });
+
+  test('a new change after undo discards the redo steps', () => {
+    const h = NB.createHistory();
+    h.record(b(1));
+    h.undo(b(2));
+    assert.equal(h.canRedo(), true);
+    h.record(b(1));
+    assert.equal(h.canRedo(), false);
+  });
+
+  test('typing in one field is one step; a pause or another field starts a new one', () => {
+    const h = NB.createHistory(100, 1500);
+    h.record(b(1), 'text:a', 1000);
+    h.record(b(2), 'text:a', 1400);       // same field, right after: merged
+    h.record(b(3), 'text:a', 2500);       // still within 1.5 s of the last key press
+    assert.deepEqual(h.undo(b(4)), b(1));
+    assert.equal(h.canUndo(), false);
+
+    h.record(b(1), 'text:a', 10000);
+    h.record(b(2), 'text:a', 12000);      // after a pause: new step
+    h.record(b(3), 'title:a', 12100);     // other field: new step
+    assert.deepEqual(h.undo(b(4)), b(3));
+    assert.deepEqual(h.undo(b(3)), b(2));
+    assert.deepEqual(h.undo(b(2)), b(1));
+  });
+
+  test('changes without a key are never merged', () => {
+    const h = NB.createHistory(100, 1500);
+    h.record(b(1), undefined, 1000);
+    h.record(b(2), undefined, 1001);
+    assert.deepEqual(h.undo(b(3)), b(2));
+    assert.deepEqual(h.undo(b(2)), b(1));
+  });
+
+  test('typing after an undo is not merged into the undone step', () => {
+    const h = NB.createHistory(100, 1500);
+    h.record(b(1), 'text:a', 1000);
+    h.undo(b(2));
+    h.record(b(1), 'text:a', 1100);
+    assert.equal(h.canUndo(), true);
+  });
+
+  test('keeps at most the given number of steps and can be cleared', () => {
+    const h = NB.createHistory(3);
+    for (let i = 1; i <= 5; i++) h.record(b(i));
+    assert.deepEqual(h.undo(b(6)), b(5));
+    assert.deepEqual(h.undo(b(5)), b(4));
+    assert.deepEqual(h.undo(b(4)), b(3));
+    assert.equal(h.canUndo(), false);
+    h.record(b(1));
+    h.clear();
+    assert.equal(h.canUndo(), false);
+    assert.equal(h.canRedo(), false);
   });
 });
 

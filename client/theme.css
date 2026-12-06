@@ -1519,10 +1519,11 @@ input[type="checkbox"] + label,
     border: 2px solid var(--ink-soft);
     border-radius: 50%;
     opacity: 0;
-    transition: opacity 0.12s, background-color 0.12s;
+    transition: opacity 0.12s, background-color 0.12s, transform 0.12s;
 }
 
-/* Larger area to grab than the dot itself. */
+/* Larger area to grab than the dot itself. It grows away from the card
+   only, so it does not take over the bar and the fields next to it. */
 .note-card-port::after {
     content: "";
     position: absolute;
@@ -1533,6 +1534,11 @@ input[type="checkbox"] + label,
 .note-card-port--bottom { top: 100%; left: 50%; }
 .note-card-port--left { top: 50%; left: 0; }
 .note-card-port--right { top: 50%; left: 100%; }
+
+.note-card-port--top::after { bottom: 0; }
+.note-card-port--bottom::after { top: 0; }
+.note-card-port--left::after { right: 0; }
+.note-card-port--right::after { left: 0; }
 
 .note-card:hover .note-card-port,
 .note-card:focus-within .note-card-port,
@@ -1558,12 +1564,24 @@ input[type="checkbox"] + label,
 }
 
 .note-card.is-link-target {
-    outline: 3px solid var(--brass);
+    outline: 2px solid var(--brass);
     outline-offset: 2px;
 }
 
-.notes-board.is-linking .note-card:not(.is-link-source) .note-card-port {
-    opacity: 0;
+/* While a line is dragged every card shows its connection points, so one
+   can be aimed at; the one the line would attach to is filled. */
+.notes-board.is-linking .note-card-port {
+    opacity: 1;
+}
+
+.note-card-port.is-port-source,
+.note-card-port.is-port-target {
+    background: var(--brass);
+    border-color: var(--ink);
+}
+
+.note-card-port.is-port-target {
+    transform: scale(1.45);
 }
 
 .notes-link-draft {
