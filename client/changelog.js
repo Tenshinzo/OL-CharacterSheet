@@ -17,6 +17,13 @@
  */
 window.OL_CHANGELOG = [
     {
+        version: '1.8.0',
+        date: '2026-12-06',
+        features: [
+            'Choosing a feat to add now selects its lowest tier straight away, so you can add it without picking the tier first.',
+        ],
+    },
+    {
         version: '1.7.0',
         date: '2026-12-06',
         features: [

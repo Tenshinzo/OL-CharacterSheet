@@ -7214,11 +7214,14 @@ class CharacterSheetApp {
             this.onTierSelectionChange();
         } else {
             tierSelect.disabled = false;
-            this.onTierSelectionChange(); // no tier chosen yet: reset cost and the add button
+            // Preselect the lowest tier on offer (usually Tier I) to save a click;
+            // an unmet one stays selected so the warning says what is missing
+            const firstTier = Array.from(tierSelect.options).find(option => !option.disabled && option.value !== '');
+            if (firstTier) tierSelect.value = firstTier.value;
+            this.onTierSelectionChange(); // update cost and the add button
         }
         
-        // Add event listener for tier selection
-        tierSelect.addEventListener('change', () => this.onTierSelectionChange());
+        // The change listener is registered once in setup
         this.updateFeatRequirementWarning();
     }
 
