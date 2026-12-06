@@ -809,7 +809,7 @@
                         </div>
                         <div class="favorite-actions-section">
                             <div class="favorite-actions-list" id="favoriteActionsList"></div>
-                            <div class="add-favorite-action panel">
+                            <div class="add-favorite-action panel editable-only">
                                 <div class="form-row">
                                     <div class="form-group">
                                         <label for="favoriteActionName">Action Name/Description</label>
@@ -824,10 +824,29 @@
                                         <input type="text" id="favoriteActionTime" placeholder="e.g., 1 Major Action">
                                     </div>
                                 </div>
+                                <div class="form-row">
+                                    <div class="form-group">
+                                        <label id="favoriteActionAdvLabel">Advantage / Disadvantage</label>
+                                        <span class="equipment-stepper favorite-action-stepper" id="favoriteActionAdvStepper" data-value="0" role="group" aria-labelledby="favoriteActionAdvLabel">
+                                            <button type="button" class="icon-btn" data-adv-step="-1" aria-label="One more disadvantage" title="One more disadvantage"><i class="fas fa-minus"></i></button>
+                                            <span class="favorite-action-advantage neutral" data-adv-label>No Adv/Dis</span>
+                                            <button type="button" class="icon-btn" data-adv-step="1" aria-label="One more advantage" title="One more advantage"><i class="fas fa-plus"></i></button>
+                                        </span>
+                                    </div>
+                                    <div class="form-group">
+                                        <label for="favoriteActionNotes">Notes</label>
+                                        <textarea id="favoriteActionNotes" rows="2" placeholder="e.g., Martial Focus, flanking, two-handed, deadly 2"></textarea>
+                                    </div>
+                                </div>
                                 <button id="addFavoriteActionBtn" class="btn btn-primary btn-small view-mode-btn"><i class="fas fa-plus"></i> Add Favorite Action</button>
                             </div>
                         </div>
 
+                        <!-- Advantages & Disadvantages: switched off (issue #47, version 1.12.0).
+                             The markup, the stored character.advantages/disadvantages and the
+                             code in script.js (addAdvantage, populateAdvantages, ...) are kept, so
+                             removing "hidden" brings the section back. See CLAUDE.md. -->
+                        <div id="advantagesSection" hidden>
                         <div class="section-header">
                             <h3><i class="fas fa-balance-scale"></i> Advantages &amp; Disadvantages</h3>
                         </div>
@@ -838,9 +857,6 @@
                             <div class="advantage-filter form-inline">
                                 <label for="advantageFilter">Filter by Attribute</label>
                                 <select id="advantageFilter"><option value="all">All Attributes</option><option value="agility">Agility</option><option value="fortitude">Fortitude</option><option value="might">Might</option><option value="learning">Learning</option><option value="logic">Logic</option><option value="perception">Perception</option><option value="will">Will</option><option value="deception">Deception</option><option value="persuasion">Persuasion</option><option value="presence">Presence</option><option value="alteration">Alteration</option><option value="creation">Creation</option><option value="energy">Energy</option><option value="entropy">Entropy</option><option value="influence">Influence</option><option value="movement">Movement</option><option value="prescience">Prescience</option><option value="protection">Protection</option></select>
-                            </div>
-                            <div class="validation-controls editable-only">
-                                <button id="validateBoonsBtn" class="btn btn-small btn-secondary" title="Check for orphaned boons/banes"><i class="fas fa-shield-alt"></i> Validate Data</button>
                             </div>
                         </div>
 
@@ -872,6 +888,7 @@
                                     <button id="addDisadvantageBtn" class="btn btn-small view-mode-btn">Add</button>
                                 </div>
                             </div>
+                        </div>
                         </div>
 
                         <div class="section-header">
