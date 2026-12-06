@@ -596,6 +596,7 @@
                     <button class="nav-tab" data-section="feats"><i class="fas fa-medal"></i> Feats</button>
                     <button class="nav-tab" data-section="character"><i class="fas fa-user-edit"></i> Character</button>
                     <button class="nav-tab" data-section="baseActions"><i class="fas fa-play"></i> Base Actions</button>
+                    <button class="nav-tab" data-section="notes"><i class="fas fa-sticky-note"></i> Notes</button>
                     </div>
                 </nav>
 
@@ -1330,6 +1331,15 @@
                         </div>
                         <div class="actions-list" id="actionsList"></div>
                     </div>
+
+                    <!-- Notes: campaign notes board, rendered by notes-board.js -->
+                    <div id="notesSection" class="content-section">
+                        <div class="section-header">
+                            <h3><i class="fas fa-sticky-note"></i> Campaign Notes</h3>
+                            <p class="text-secondary">People, places and plot threads, kept with this character</p>
+                        </div>
+                        <div id="notesBoard"></div>
+                    </div>
                 </div>
             </div>
         </div>
@@ -1614,6 +1624,7 @@
 
     <script src="gameDatabase.js"></script>
     <script src="hp.js"></script>
+    <script src="notes-board.js"></script>
     <script src="api.js"></script>
     <script src="auth-ui.js"></script>
     <script src="groups-ui.js"></script>
