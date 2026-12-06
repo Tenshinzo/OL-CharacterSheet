@@ -841,11 +841,13 @@ input[type="checkbox"] + label,
 select option.is-unmet,
 select.is-unmet {
     color: var(--wax);
+    font-style: italic;
 }
 
 /* the other options of a red select keep the normal ink */
 select.is-unmet option:not(.is-unmet) {
     color: var(--ink);
+    font-style: normal;
 }
 
 select option.is-taken {
@@ -913,6 +915,7 @@ select option.is-taken {
 
 .cs.is-unmet .cs-button-text {
     color: var(--wax);
+    font-style: italic;
 }
 
 .cs-popup {
@@ -976,6 +979,7 @@ select option.is-taken {
 
 .cs-group.is-unmet {
     color: var(--wax);
+    font-style: italic;
 }
 
 .cs-option.is-active {
@@ -995,6 +999,7 @@ select option.is-taken {
 
 .cs-option.is-unmet {
     color: var(--wax);
+    font-style: italic;
 }
 
 .cs-option.is-unmet.is-active {

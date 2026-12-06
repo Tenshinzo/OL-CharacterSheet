@@ -21,7 +21,7 @@ window.OL_CHANGELOG = [
         date: '2026-12-06',
         features: [
             'In edit mode every feat on the sheet lists all its tiers: the tiers you have are shown normally, higher tiers in grey with their cost and what you still need for them.',
-            'The feat and tier lists for adding a feat are new dropdowns in the style of the sheet: they show all feats in two groups, "Available" and "Skill Issue" (requirements not met yet, in red), and long lists can be filtered by typing.',
+            'The feat and tier lists for adding a feat are new dropdowns in the style of the sheet: they show all feats in two groups, "Available" and "Skill Issue" (requirements not met yet, in red italics), and long lists can be filtered by typing.',
             'Choosing a feat or tier whose requirements you do not meet shows a red note that says what is missing.',
         ],
         fixes: [],
