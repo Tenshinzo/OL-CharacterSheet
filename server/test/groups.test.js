@@ -215,3 +215,31 @@ test('GM-only operations: rename, regenerate code, delete group', async () => {
   const members = await query('SELECT COUNT(*) AS n FROM group_members WHERE group_id = ?', [group.id]);
   assert.equal(members[0].n, 0);
 });
+
+test('GM reads the owner\'s custom boons/banes for an assigned character; others cannot', async () => {
+  const group = await createGroup(gm);
+  await player.api('POST', '/api/groups/join', { inviteCode: group.inviteCode });
+  const primary = makeCharacter({ name: 'Custom User' });
+  const form = makeAlternateForm(primary.id, { name: 'Custom Form' });
+  await player.api('POST', '/api/characters/batch', { characters: [primary, form] });
+  const customBoons = [{ name: 'Player Boon', powerLevels: [1], attributes: ['will'] }];
+  const customBanes = [{ name: 'Player Bane', powerLevels: [2], attributes: ['might'] }];
+  await player.api('PUT', '/api/me/data/customBoons', { data: customBoons });
+  await player.api('PUT', '/api/me/data/customBanes', { data: customBanes });
+  await gm.api('PUT', '/api/me/data/customBoons', { data: [{ name: 'GM Boon', powerLevels: [1], attributes: ['will'] }] });
+
+  // Not assigned yet: the GM gets nothing.
+  assert.equal((await gm.api('GET', `/api/characters/${primary.id}/custom-entries`)).statusCode, 404);
+
+  const assign = await player.api('POST', `/api/groups/${group.id}/characters`, { characterId: primary.id });
+  assert.equal(assign.statusCode, 200, assign.body);
+
+  for (const id of [primary.id, form.id]) {
+    const res = await gm.api('GET', `/api/characters/${id}/custom-entries`);
+    assert.equal(res.statusCode, 200, res.body);
+    assert.deepEqual(res.json(), { ownerId: player.id, customBoons, customBanes });
+  }
+  const own = await player.api('GET', `/api/characters/${primary.id}/custom-entries`);
+  assert.deepEqual(own.json().customBoons, customBoons);
+  assert.equal((await outsider.api('GET', `/api/characters/${primary.id}/custom-entries`)).statusCode, 404);
+});

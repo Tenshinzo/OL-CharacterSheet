@@ -753,6 +753,51 @@ input[type="checkbox"] + label,
     margin-top: var(--s4);
 }
 
+/* Form switch: the other forms of a character as quiet links beside its name,
+   "Benni / Benjamin". Reads as part of the title, underlined so it is a link. */
+.form-switch {
+    display: inline-flex;
+    flex-wrap: wrap;
+    align-items: baseline;
+    gap: 0 0.45rem;
+    font-family: var(--font-display);
+    font-size: var(--text-xl);
+    line-height: 1.2;
+}
+
+.form-switch-sep {
+    color: var(--ink-faint);
+    font-family: var(--font-body);
+    font-weight: 400;
+}
+
+.form-switch-link {
+    padding: 0;
+    font: inherit;
+    font-weight: 400;
+    color: var(--ink-soft);
+    background: none;
+    border: 0;
+    text-decoration: underline dotted var(--brass);
+    text-decoration-thickness: 1px;
+    text-underline-offset: 0.22em;
+    cursor: pointer;
+    transition: color 0.12s;
+}
+
+.form-switch-link:hover,
+.form-switch-link:focus-visible {
+    color: var(--wax);
+    text-decoration-style: solid;
+    text-decoration-color: var(--wax);
+}
+
+.form-switch-link:focus-visible {
+    outline: 2px solid var(--brass);
+    outline-offset: 2px;
+    border-radius: 2px;
+}
+
 /* 6. Surfaces ------------------------------------------------------------- */
 
 /* A vellum sheet lying on the table: one per page. */

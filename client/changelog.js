@@ -17,14 +17,31 @@
  */
 window.OL_CHANGELOG = [
     {
-        version: '1.6.0',
+        version: '1.7.0',
         date: '2026-12-06',
         features: [
             'In edit mode every feat on the sheet lists all its tiers: the tiers you have are shown normally, higher tiers in grey with their cost and what you still need for them.',
             'The feat and tier lists for adding a feat are new dropdowns in the style of the sheet: they show all feats in two groups, "Available" and "Skill Issue" (requirements not met yet, in red italics), and long lists can be filtered by typing.',
             'Choosing a feat or tier whose requirements you do not meet shows a red note that says what is missing.',
         ],
-        fixes: [],
+    },
+    {
+        version: '1.6.1',
+        date: '2026-12-06',
+        fixes: [
+            'The Demoralized bane is now available to characters who can invoke it with Persuasion.',
+            "A GM looking at a player's sheet now also sees that player's own custom boons and banes.",
+        ],
+    },
+    {
+        version: '1.6.0',
+        date: '2026-12-06',
+        features: [
+            'Alternate forms are now listed beside the character name at the top of the sheet, for example "Benni / Benjamin": click a name to switch to that form.',
+        ],
+        fixes: [
+            'Taking the Alternate Form or Companion feat shows the name field again, so the new form or companion can be created.',
+        ],
     },
     {
         version: '1.5.1',
