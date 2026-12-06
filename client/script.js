@@ -190,7 +190,6 @@ class CharacterSheetApp {
         document.getElementById('addFeatBtn').addEventListener('click', () => this.addFeat());
         
         // Validation button
-        document.getElementById('validateBoonsBtn').addEventListener('click', () => this.validateBoonsAndBanes());
         
             // Equipment type change
             document.getElementById('equipmentType').addEventListener('change', () => this.toggleEquipmentFields());
@@ -13662,7 +13661,7 @@ class CharacterSheetApp {
         this.showNotification('Favorite action removed.', 'info');
     }
 
-    // +/- on an action's card: works in view and edit mode.
+    // +/- on an action's card (edit mode only).
     changeFavoriteActionAdvantage(actionId, delta) {
         const action = (this.currentCharacter?.favoriteActions || []).find(a => a.id === actionId);
         if (!action) return;
@@ -13754,9 +13753,9 @@ class CharacterSheetApp {
                             <strong>Dice:</strong> <span class="favorite-action-dice">${attributeDice}</span>
                         </div>
                         <span class="equipment-stepper favorite-action-stepper" data-value="${advantage}" role="group" aria-label="Advantage or disadvantage">
-                            <button type="button" class="icon-btn" onclick="window.app.changeFavoriteActionAdvantage('${id}', -1)" aria-label="One more disadvantage" title="One more disadvantage"><i class="fas fa-minus"></i></button>
+                            <button type="button" class="icon-btn editable-only" onclick="window.app.changeFavoriteActionAdvantage('${id}', -1)" aria-label="One more disadvantage" title="One more disadvantage"><i class="fas fa-minus"></i></button>
                             <span class="favorite-action-advantage ${adv.cls}" data-adv-label>${adv.text}</span>
-                            <button type="button" class="icon-btn" onclick="window.app.changeFavoriteActionAdvantage('${id}', 1)" aria-label="One more advantage" title="One more advantage"><i class="fas fa-plus"></i></button>
+                            <button type="button" class="icon-btn editable-only" onclick="window.app.changeFavoriteActionAdvantage('${id}', 1)" aria-label="One more advantage" title="One more advantage"><i class="fas fa-plus"></i></button>
                         </span>
                     </div>
                     ${action.notes ? `<p class="favorite-action-notes">${esc(action.notes)}</p>` : ''}
