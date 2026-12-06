@@ -17,6 +17,17 @@
  */
 window.OL_CHANGELOG = [
     {
+        version: '1.12.0',
+        date: '2026-12-06',
+        features: [
+            'Favorite actions have notes, for example where an advantage comes from (Martial Focus, flanking, a deadly weapon).',
+            'Set the advantage or disadvantage of a favorite action yourself with the +/- buttons, when adding it or right on the action.',
+            'Favorite actions can be edited in edit mode: name, attribute, invocation time and notes.',
+            'The Advantages & Disadvantages section in the Effects tab is gone; favorite actions no longer calculate advantage from it.',
+        ],
+        fixes: [],
+    },
+    {
         version: '1.11.0',
         date: '2026-12-06',
         features: [

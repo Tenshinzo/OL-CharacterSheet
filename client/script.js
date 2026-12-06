@@ -13557,6 +13557,46 @@ class CharacterSheetApp {
     // === END MANUAL SETTINGS & CUSTOM HEALTH BUFF ===
 
     // === FAVORITE ACTIONS ===
+    // A favorite action is { id, name, attribute, invocationTime, notes, advantage }.
+    // `advantage` is set by hand: above 0 is advantage, below 0 disadvantage.
+    // It is no longer calculated from the Advantages & Disadvantages list
+    // (switched off in 1.12.0, issue #47; see calculateAttributeAdvantageDisadvantage).
+
+    clampFavoriteAdvantage(value) {
+        const limit = 9;
+        const n = parseInt(value, 10) || 0;
+        return Math.max(-limit, Math.min(limit, n));
+    }
+
+    favoriteAdvantageLabel(value) {
+        if (value > 0) return { text: `Advantage ${value}`, cls: 'positive' };
+        if (value < 0) return { text: `Disadvantage ${Math.abs(value)}`, cls: 'negative' };
+        return { text: 'No Adv/Dis', cls: 'neutral' };
+    }
+
+    // Shows a value on a stepper (`[data-adv-label]` inside `stepper`).
+    renderAdvantageStepper(stepper, value) {
+        if (!stepper) return;
+        stepper.dataset.value = String(value);
+        const label = stepper.querySelector('[data-adv-label]');
+        if (!label) return;
+        const { text, cls } = this.favoriteAdvantageLabel(value);
+        label.textContent = text;
+        label.className = `favorite-action-advantage ${cls}`;
+    }
+
+    // The stepper of the add form keeps its value in data-value until the action is added.
+    setupFavoriteActionForm() {
+        const stepper = document.getElementById('favoriteActionAdvStepper');
+        if (!stepper || stepper.dataset.wired) return;
+        stepper.dataset.wired = '1';
+        stepper.addEventListener('click', (e) => {
+            const btn = e.target.closest('[data-adv-step]');
+            if (!btn) return;
+            const next = this.clampFavoriteAdvantage((parseInt(stepper.dataset.value, 10) || 0) + parseInt(btn.dataset.advStep, 10));
+            this.renderAdvantageStepper(stepper, next);
+        });
+    }
 
     // Add favorite action
     addFavoriteAction() {
@@ -13565,6 +13605,8 @@ class CharacterSheetApp {
         const nameInput = document.getElementById('favoriteActionName');
         const attributeSelect = document.getElementById('favoriteActionAttribute');
         const timeInput = document.getElementById('favoriteActionTime');
+        const notesInput = document.getElementById('favoriteActionNotes');
+        const stepper = document.getElementById('favoriteActionAdvStepper');
         
         const name = nameInput.value.trim();
         const attribute = attributeSelect.value;
@@ -13585,26 +13627,26 @@ class CharacterSheetApp {
             return;
         }
         
-        // Initialize favoriteActions array if it doesn't exist
         if (!this.currentCharacter.favoriteActions) {
             this.currentCharacter.favoriteActions = [];
         }
         
-        const favoriteAction = {
+        this.currentCharacter.favoriteActions.push({
             id: Date.now().toString() + '_fav',
             name,
             attribute,
-            invocationTime
-        };
+            invocationTime,
+            notes: notesInput ? notesInput.value.trim() : '',
+            advantage: this.clampFavoriteAdvantage(stepper ? stepper.dataset.value : 0)
+        });
         
-        this.currentCharacter.favoriteActions.push(favoriteAction);
-        
-        // Clear inputs
         nameInput.value = '';
         attributeSelect.value = '';
+        attributeSelect.dispatchEvent(new Event('change'));
         timeInput.value = '';
+        if (notesInput) notesInput.value = '';
+        this.renderAdvantageStepper(stepper, 0);
         
-        // Refresh display
         this.populateFavoriteActions();
         this.autoSave();
         this.showNotification('Favorite action added!', 'success');
@@ -13620,12 +13662,57 @@ class CharacterSheetApp {
         this.showNotification('Favorite action removed.', 'info');
     }
 
+    // +/- on an action's card: works in view and edit mode.
+    changeFavoriteActionAdvantage(actionId, delta) {
+        const action = (this.currentCharacter?.favoriteActions || []).find(a => a.id === actionId);
+        if (!action) return;
+        const next = this.clampFavoriteAdvantage((action.advantage || 0) + delta);
+        if (next === (action.advantage || 0)) return;
+        action.advantage = next;
+        const card = document.querySelector(`.favorite-action-item[data-action-id="${CSS.escape(actionId)}"]`);
+        this.renderAdvantageStepper(card?.querySelector('.favorite-action-stepper'), next);
+        this.autoSave();
+    }
+
+    toggleFavoriteActionEdit(actionId, open) {
+        const card = document.querySelector(`.favorite-action-item[data-action-id="${CSS.escape(actionId)}"]`);
+        if (!card) return;
+        const show = open === undefined ? !card.classList.contains('is-editing') : open;
+        card.classList.toggle('is-editing', show);
+        if (show) card.querySelector('.favorite-action-edit input')?.focus();
+    }
+
+    saveFavoriteActionEdit(actionId) {
+        const action = (this.currentCharacter?.favoriteActions || []).find(a => a.id === actionId);
+        const card = document.querySelector(`.favorite-action-item[data-action-id="${CSS.escape(actionId)}"]`);
+        if (!action || !card) return;
+        const field = (name) => card.querySelector(`[data-field="${name}"]`);
+        const name = field('name').value.trim();
+        const invocationTime = field('invocationTime').value.trim();
+        if (!name) {
+            this.showNotification('Please enter an action name.', 'error');
+            return;
+        }
+        if (!invocationTime) {
+            this.showNotification('Please enter an invocation time.', 'error');
+            return;
+        }
+        action.name = name;
+        action.attribute = field('attribute').value || action.attribute;
+        action.invocationTime = invocationTime;
+        action.notes = field('notes').value.trim();
+        this.populateFavoriteActions();
+        this.autoSave();
+        this.showNotification('Favorite action saved.', 'success');
+    }
+
     // Populate favorite actions list
     populateFavoriteActions() {
         if (!this.currentCharacter) return;
         
         const listEl = document.getElementById('favoriteActionsList');
         if (!listEl) return;
+        this.setupFavoriteActionForm();
         
         listEl.innerHTML = '';
         
@@ -13634,37 +13721,30 @@ class CharacterSheetApp {
             return;
         }
         
+        const esc = (v) => window.OLCloud.escapeHtml(v == null ? '' : String(v));
+        const attributeOptions = Array.from(document.querySelectorAll('#favoriteActionAttribute option'))
+            .filter(o => o.value);
+        
         this.currentCharacter.favoriteActions.forEach(action => {
             const item = document.createElement('div');
             item.className = 'favorite-action-item';
+            item.dataset.actionId = action.id;
+            const id = esc(action.id);
+            const attribute = action.attribute || '';
             
-            // Get attribute score and dice
-            const attributeScore = this.getEffectiveAttributeScore(action.attribute);
-            const attributeDice = this.calculateAttributeDice(attributeScore, action.attribute);
-            
-            // Calculate advantage/disadvantage for this attribute
-            const advantageResult = this.calculateAttributeAdvantageDisadvantage(action.attribute);
-            
-            // Format advantage/disadvantage display
-            let advantageText = '';
-            let advantageClass = 'neutral';
-            if (advantageResult > 0) {
-                advantageText = `Advantage ${advantageResult}`;
-                advantageClass = 'positive';
-            } else if (advantageResult < 0) {
-                advantageText = `Disadvantage ${Math.abs(advantageResult)}`;
-                advantageClass = 'negative';
-            } else {
-                advantageText = 'No Adv/Dis';
-                advantageClass = 'neutral';
-            }
+            const attributeScore = this.getEffectiveAttributeScore(attribute);
+            const attributeDice = this.calculateAttributeDice(attributeScore, attribute);
+            const advantage = this.clampFavoriteAdvantage(action.advantage);
+            const adv = this.favoriteAdvantageLabel(advantage);
+            const options = attributeOptions.map(o =>
+                `<option value="${esc(o.value)}" ${o.value === attribute ? 'selected' : ''}>${esc(o.textContent)}</option>`).join('');
             
             item.innerHTML = `
                 <div class="favorite-action-main">
                     <div class="favorite-action-header">
-                        <span class="favorite-action-name">${action.name}</span>
-                        <span class="favorite-action-badge">${action.attribute.charAt(0).toUpperCase() + action.attribute.slice(1)}</span>
-                        <span class="favorite-action-badge">${action.invocationTime}</span>
+                        <span class="favorite-action-name">${esc(action.name)}</span>
+                        <span class="favorite-action-badge">${esc(attribute.charAt(0).toUpperCase() + attribute.slice(1))}</span>
+                        <span class="favorite-action-badge">${esc(action.invocationTime)}</span>
                     </div>
                     <div class="favorite-action-stats">
                         <div class="favorite-action-stat">
@@ -13673,13 +13753,43 @@ class CharacterSheetApp {
                         <div class="favorite-action-stat">
                             <strong>Dice:</strong> <span class="favorite-action-dice">${attributeDice}</span>
                         </div>
-                        <div class="favorite-action-stat">
-                            <span class="favorite-action-advantage ${advantageClass}">${advantageText}</span>
+                        <span class="equipment-stepper favorite-action-stepper" data-value="${advantage}" role="group" aria-label="Advantage or disadvantage">
+                            <button type="button" class="icon-btn" onclick="window.app.changeFavoriteActionAdvantage('${id}', -1)" aria-label="One more disadvantage" title="One more disadvantage"><i class="fas fa-minus"></i></button>
+                            <span class="favorite-action-advantage ${adv.cls}" data-adv-label>${adv.text}</span>
+                            <button type="button" class="icon-btn" onclick="window.app.changeFavoriteActionAdvantage('${id}', 1)" aria-label="One more advantage" title="One more advantage"><i class="fas fa-plus"></i></button>
+                        </span>
+                    </div>
+                    ${action.notes ? `<p class="favorite-action-notes">${esc(action.notes)}</p>` : ''}
+                    <div class="favorite-action-edit editable-only">
+                        <div class="form-row">
+                            <div class="form-group">
+                                <label>Action Name/Description</label>
+                                <input type="text" data-field="name" value="${esc(action.name)}">
+                            </div>
+                            <div class="form-group">
+                                <label>Attribute</label>
+                                <select data-field="attribute">${options}</select>
+                            </div>
+                            <div class="form-group">
+                                <label>Invocation Time</label>
+                                <input type="text" data-field="invocationTime" value="${esc(action.invocationTime)}">
+                            </div>
+                        </div>
+                        <div class="form-group">
+                            <label>Notes</label>
+                            <textarea data-field="notes" rows="2" placeholder="e.g., Martial Focus, flanking, two-handed, deadly 2">${esc(action.notes)}</textarea>
+                        </div>
+                        <div class="favorite-action-edit-buttons">
+                            <button type="button" class="btn btn-primary btn-small" onclick="window.app.saveFavoriteActionEdit('${id}')">Save Changes</button>
+                            <button type="button" class="btn btn-secondary btn-small" onclick="window.app.toggleFavoriteActionEdit('${id}', false)">Cancel</button>
                         </div>
                     </div>
                 </div>
                 <div class="favorite-action-remove">
-                    <button class="btn btn-small btn-danger favorite-action-delete-btn" onclick="window.app.removeFavoriteAction('${action.id}')">
+                    <button type="button" class="btn btn-small btn-secondary editable-only" onclick="window.app.toggleFavoriteActionEdit('${id}')" aria-label="Edit" title="Edit">
+                        <i class="fas fa-edit"></i> Edit
+                    </button>
+                    <button class="btn btn-small btn-danger favorite-action-delete-btn" onclick="window.app.removeFavoriteAction('${id}')" aria-label="Remove" title="Remove">
                         <i class="fas fa-trash"></i>
                     </button>
                 </div>
@@ -13689,6 +13799,9 @@ class CharacterSheetApp {
         });
     }
 
+    // Not used since 1.12.0 (issue #47): the Advantages & Disadvantages section is
+    // hidden and favorite actions keep a hand-set `advantage`. Kept so the section
+    // can be brought back (see CLAUDE.md, "Advantages & Disadvantages").
     // Calculate advantage/disadvantage for a specific attribute
     calculateAttributeAdvantageDisadvantage(attributeName) {
         if (!this.currentCharacter) return 0;

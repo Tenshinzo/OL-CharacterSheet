@@ -1304,6 +1304,38 @@ select option.is-taken {
     font-variant-numeric: lining-nums tabular-nums;
 }
 
+/* Favorite actions: hand-set advantage between the +/- buttons, the
+   player's notes, and the edit form opened from the Edit button. */
+.favorite-action-stepper .favorite-action-advantage {
+    min-width: 7.5rem;
+    justify-content: center;
+}
+
+.favorite-action-notes {
+    margin: var(--s1) 0 0;
+    font-size: var(--text-sm);
+    font-style: italic;
+    color: var(--ink-soft);
+    white-space: pre-line;
+    overflow-wrap: anywhere;
+}
+
+.favorite-action-edit {
+    display: none;
+    margin-top: var(--s2);
+    padding-top: var(--s2);
+    border-top: 1px dashed var(--rule-light);
+}
+
+.favorite-action-item.is-editing .favorite-action-edit {
+    display: block;
+}
+
+.favorite-action-edit-buttons {
+    display: flex;
+    gap: var(--s2);
+}
+
 /* Sorting by drag and drop: the row being moved, and where it would land. */
 .equipment-list.is-sorting {
     cursor: grabbing;
