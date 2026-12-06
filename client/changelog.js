@@ -17,6 +17,14 @@
  */
 window.OL_CHANGELOG = [
     {
+        version: '1.11.0',
+        date: '2026-12-06',
+        features: [
+            'The side column of the sheet now shows your legend points under the health bar, as ten diamonds you can click, with − and + beside them.',
+            'Guard, Toughness and Resolve moved into the Combat tab: each defense shows its score as a shield next to its breakdown and attack test.',
+        ],
+    },
+    {
         version: '1.10.0',
         date: '2026-12-06',
         features: [

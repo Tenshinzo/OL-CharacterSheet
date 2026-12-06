@@ -239,6 +239,7 @@ class CharacterSheetApp {
         
                         // Combat stats
             document.getElementById('decreaseLegendBtn').addEventListener('click', () => this.decreaseLegendPoints());
+            this.setupLegendPips();
             document.getElementById('increaseLegendBtn').addEventListener('click', () => this.increaseLegendPoints());
         
             // Attribute change listeners for combat stats - handled by plus/minus buttons
@@ -729,6 +730,46 @@ class CharacterSheetApp {
             // Neither advantage nor disadvantage
             initiativeWeaponAdvantage.textContent = '';
         }
+    }
+
+    // === LEGEND POINT TRACK ===
+
+    // Ten diamonds beside the legend point number in the sidebar. They follow
+    // the number (every place that writes #legendPoints updates them through
+    // the observer); clicking one sets the points to it, clicking the last
+    // filled one spends it.
+    setupLegendPips() {
+        const pips = document.getElementById('legendPips');
+        const value = document.getElementById('legendPoints');
+        if (!pips || !value || pips.childElementCount) return;
+        for (let i = 1; i <= 10; i++) {
+            const pip = document.createElement('button');
+            pip.type = 'button';
+            pip.className = 'legend-pip';
+            pip.dataset.points = String(i);
+            pip.title = `${i} legend point${i === 1 ? '' : 's'}`;
+            pip.addEventListener('click', () => this.setLegendPoints(
+                (this.currentCharacter && this.currentCharacter.legendPoints === i) ? i - 1 : i));
+            pips.appendChild(pip);
+        }
+        const render = () => {
+            const points = parseInt(value.textContent, 10) || 0;
+            pips.querySelectorAll('.legend-pip').forEach(pip => {
+                pip.classList.toggle('is-filled', Number(pip.dataset.points) <= points);
+            });
+        };
+        new MutationObserver(render).observe(value, { childList: true, characterData: true, subtree: true });
+        render();
+    }
+
+    setLegendPoints(points) {
+        if (!this.currentCharacter) return;
+        const next = Math.max(0, Math.min(10, points));
+        if (next === (this.currentCharacter.legendPoints || 0)) return;
+        this.currentCharacter.legendPoints = next;
+        document.getElementById('legendPoints').textContent = next;
+        this.syncLegendPointsToRelatedCharacters();
+        this.autoSave();
     }
 
     decreaseLegendPoints() {

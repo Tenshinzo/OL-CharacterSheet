@@ -252,22 +252,14 @@
                             </div>
                             <div class="health-bar-text" id="healthBarText">10 / 10 HP</div>
                         </div>
-                        <div class="defense-grid">
-                        <div class="defense-card stat">
-                            <span class="stat-label">Guard</span>
-                            <span class="defense-value stat-value" id="guardValue">10</span>
-                            <input type="number" id="guardValueManual" class="manual-override-input manual-always-visible" style="display: none;" min="0" max="99" aria-label="Guard (manual)">
-                        </div>
-                        <div class="defense-card stat">
-                            <span class="stat-label">Toughness</span>
-                            <span class="defense-value stat-value" id="toughnessValue">10</span>
-                            <input type="number" id="toughnessValueManual" class="manual-override-input manual-always-visible" style="display: none;" min="0" max="99" aria-label="Toughness (manual)">
-                        </div>
-                        <div class="defense-card stat">
-                            <span class="stat-label">Resolve</span>
-                            <span class="defense-value stat-value" id="resolveValue">10</span>
-                            <input type="number" id="resolveValueManual" class="manual-override-input manual-always-visible" style="display: none;" min="0" max="99" aria-label="Resolve (manual)">
-                        </div>
+                        <div class="legend-track" id="legendTrack">
+                            <span class="stat-label">Legend Points</span>
+                            <div class="legend-points-display">
+                                <button id="decreaseLegendBtn" class="attr-btn view-mode-btn" aria-label="Spend a legend point">−</button>
+                                <span class="legend-pips" id="legendPips" aria-hidden="true"></span>
+                                <span class="stat-value"><span id="legendPoints" class="legend-points-value">0</span><span class="legend-points-max"> / 10</span></span>
+                                <button id="increaseLegendBtn" class="attr-btn view-mode-btn" aria-label="Gain a legend point">+</button>
+                            </div>
                         </div>
                     </div>
 
@@ -692,7 +684,13 @@
                         </div>
                         <div class="defense-tests panel-grid">
                         <div class="panel defense-test">
-                            <h5>Guard</h5>
+                            <div class="defense-head">
+                                <h5>Guard</h5>
+                                <div class="defense-score">
+                                    <span class="defense-value stat-value" id="guardValue">10</span>
+                                    <input type="number" id="guardValueManual" class="manual-override-input manual-always-visible" style="display: none;" min="0" max="99" aria-label="Guard (manual)">
+                                </div>
+                            </div>
                             <div class="defense-breakdown">
                                 <span>Base 10</span>
                                 <span>+ Agility <span id="guardAgility">0</span></span>
@@ -708,7 +706,13 @@
                             </div>
                         </div>
                         <div class="panel defense-test">
-                            <h5>Toughness</h5>
+                            <div class="defense-head">
+                                <h5>Toughness</h5>
+                                <div class="defense-score">
+                                    <span class="defense-value stat-value" id="toughnessValue">10</span>
+                                    <input type="number" id="toughnessValueManual" class="manual-override-input manual-always-visible" style="display: none;" min="0" max="99" aria-label="Toughness (manual)">
+                                </div>
+                            </div>
                             <div class="defense-breakdown">
                                 <span>Base 10</span>
                                 <span>+ Fortitude <span id="toughnessFortitude">0</span></span>
@@ -723,7 +727,13 @@
                             </div>
                         </div>
                         <div class="panel defense-test">
-                            <h5>Resolve</h5>
+                            <div class="defense-head">
+                                <h5>Resolve</h5>
+                                <div class="defense-score">
+                                    <span class="defense-value stat-value" id="resolveValue">10</span>
+                                    <input type="number" id="resolveValueManual" class="manual-override-input manual-always-visible" style="display: none;" min="0" max="99" aria-label="Resolve (manual)">
+                                </div>
+                            </div>
                             <div class="defense-breakdown">
                                 <span>Base 10</span>
                                 <span>+ Presence <span id="resolvePresence">0</span></span>
@@ -773,14 +783,6 @@
                                 <span class="stat-value"><span id="flyingSpeed" class="movement-value">30</span><span class="movement-unit">ft</span></span>
                                 <input type="number" id="flyingSpeedManual" class="manual-override-input manual-always-visible" style="display: none;" min="0" max="999" step="5" aria-label="Flying speed (manual)">
                             </div>
-                                </div>
-                            </div>
-                            <div class="panel legend-points-group">
-                                <h5>Legend Points</h5>
-                                <div class="legend-points-display">
-                                    <button id="decreaseLegendBtn" class="attr-btn view-mode-btn" aria-label="Spend a legend point">−</button>
-                                    <span class="stat-value"><span id="legendPoints" class="legend-points-value">0</span><span class="legend-points-max"> / 10</span></span>
-                                    <button id="increaseLegendBtn" class="attr-btn view-mode-btn" aria-label="Gain a legend point">+</button>
                                 </div>
                             </div>
                         </div>
