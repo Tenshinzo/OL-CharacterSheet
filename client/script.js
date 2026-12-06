@@ -282,6 +282,10 @@ class CharacterSheetApp {
             }
         
             const featTierSelect = document.getElementById('featTierSelect');
+            // Styled dropdowns so unmet feats/tiers can be shown in red inside the open list
+            if (window.OLCustomSelect) {
+                ['featSelect', 'featTierSelect'].forEach(id => window.OLCustomSelect.enhance(document.getElementById(id)));
+            }
             if (featTierSelect) {
                 featTierSelect.addEventListener('change', () => this.onTierSelectionChange());
             } else {
@@ -6677,6 +6681,7 @@ class CharacterSheetApp {
             const select = document.getElementById(id);
             const chosen = select && select.options[select.selectedIndex];
             if (select) select.classList.toggle('is-unmet', !!(chosen && chosen.classList.contains('is-unmet')));
+            if (window.OLCustomSelect) window.OLCustomSelect.sync(select);
         });
         const warning = document.getElementById('featRequirementWarning');
         if (!warning) return;
