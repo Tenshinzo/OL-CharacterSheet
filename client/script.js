@@ -1032,7 +1032,7 @@ class CharacterSheetApp {
             'isCompanion', 'parentCharacterId', 'companionTier', 'companionReferences', 'featPointsFromParent',
             'alternateForms', 'companions', 'allRelatedCharacters', 'rootPrimaryForSync',
             'maxAttributePoints', 'maxFeatPoints', 'availableAttributePoints', 'availableFeatPoints',
-            'featPointsSpentOnCompanions', 'ownUsedFeatPoints']) {
+            'featPointsSpentOnCompanions', 'ownUsedFeatPoints', 'companionFeatId']) {
             delete newChar[key];
         }
         newChar.feats = (newChar.feats || []).filter(f => f.name !== 'Alternate Form' && f.name !== 'Companion');
@@ -1565,33 +1565,38 @@ class CharacterSheetApp {
     // Get all characters in the tree for synchronization (using sync links)
     // Note: Companions are excluded from content synchronization as they should be independent
     getAllRelatedCharactersForSync(character) {
-        // Find the root primary character
-        let rootPrimary = character;
-        while (rootPrimary.isAlternateForm) {
-            rootPrimary = this.characters.find(char => char.id === rootPrimary.primaryCharacterId);
-            if (!rootPrimary) break;
+        // The forms of one character share their content (damage, boons, XP, ...):
+        // the primary and all its alternate forms. Companions are separate
+        // characters, but a companion's own alternate forms belong to it.
+        return this.getFormFamily(character).filter(char => char.id !== character.id);
+    }
+
+    // The primary of a character's forms (itself unless it is an alternate form)
+    getFormRoot(character) {
+        let root = character;
+        const seen = new Set();
+        while (root && root.isAlternateForm && !seen.has(root.id)) {
+            seen.add(root.id);
+            const primary = this.characters.find(char => char.id === root.primaryCharacterId);
+            if (!primary) break;
+            root = primary;
         }
-        
-        // If the current character is a companion, don't sync content to anyone
-        if (character.isCompanion) {
-            return [];
-        }
-        
-        if (!rootPrimary) return [];
-        
-        // Get all characters linked for synchronization, but exclude companions
-        const related = [];
-        if (rootPrimary.allRelatedCharacters) {
-            rootPrimary.allRelatedCharacters.forEach(link => {
-                const relatedChar = this.characters.find(char => char.id === link.characterId);
-                // Only sync to alternate forms, not to companions
-                if (relatedChar && relatedChar.id !== character.id && !relatedChar.isCompanion) {
-                    related.push(relatedChar);
+        return root;
+    }
+
+    // A primary and all its alternate forms (also forms of forms), primary first
+    getFormFamily(character) {
+        const root = this.getFormRoot(character);
+        if (!root) return [];
+        const family = [root];
+        for (let i = 0; i < family.length; i++) {
+            this.characters.forEach(char => {
+                if (char.isAlternateForm && char.primaryCharacterId === family[i].id && !family.includes(char)) {
+                    family.push(char);
                 }
             });
         }
-        
-        return related;
+        return family;
     }
 
     // Sync boons to all related characters
@@ -1800,11 +1805,30 @@ class CharacterSheetApp {
             null;
     }
 
+    // The trainer's Companion feat that belongs to this companion (the feat can be
+    // taken several times, once per companion): by the stored feat id, else by
+    // the companion's name in the feat, else the only Companion feat
+    getCompanionFeat(companion) {
+        const trainer = this.getCompanionTrainer(companion);
+        if (!trainer) return null;
+        const feats = (trainer.feats || []).filter(f => f.name === 'Companion');
+        if (feats.length === 0) return null;
+        const ref = (trainer.companions || []).find(r => r.characterId === companion.id);
+        const claimed = new Set(this.characters
+            .filter(c => c.isCompanion && c.id !== companion.id && c.companionFeatId)
+            .map(c => c.companionFeatId));
+        let feat = companion.companionFeatId && feats.find(f => f.id === companion.companionFeatId);
+        if (!feat) feat = feats.find(f => !claimed.has(f.id) && (f.customDetails === companion.name || (ref && f.customDetails === ref.name)));
+        if (!feat && feats.length === 1 && !claimed.has(feats[0].id)) feat = feats[0];
+        if (feat && feat.id && companion.companionFeatId !== feat.id) companion.companionFeatId = feat.id;
+        return feat || null;
+    }
+
     // The tier of a companion follows the trainer's Companion feat; the stored
     // companionTier is only a fallback (it can be out of date)
     getCompanionTier(companion) {
         const trainer = this.getCompanionTrainer(companion);
-        const feat = trainer && (trainer.feats || []).find(f => f.name === 'Companion');
+        const feat = this.getCompanionFeat(companion);
         const tier = Number(feat && feat.tier) || Number(companion && companion.companionTier) || 0;
         if (companion && tier && companion.companionTier !== tier) {
             companion.companionTier = tier;
@@ -1965,10 +1989,9 @@ class CharacterSheetApp {
         this.syncExperienceToCompanions();
         
         // Recalculate all alternate forms in the correct order (parents first, then children)
-        this.recalculateAllAlternateFormsInHierarchy();
-        
-        // Recalculate all companions
+        // Companions first: the alternate forms of a companion take their points from it
         this.recalculateAllCompanions();
+        this.recalculateAllAlternateFormsInHierarchy();
         
         if (relatedCharacters.length > 0) {
             this.saveCharacters();
@@ -1987,9 +2010,12 @@ class CharacterSheetApp {
         
         companions.forEach(companion => {
             if (this.currentCharacter.experiencePoints !== undefined) {
-                companion.experiencePoints = this.currentCharacter.experiencePoints;
-                // Update level for companion (affects companion point calculations)
-                companion.level = 1 + Math.floor(companion.experiencePoints / 3);
+                // The companion and its own alternate forms follow the trainer's XP
+                this.getFormFamily(companion).forEach(member => {
+                    member.experiencePoints = this.currentCharacter.experiencePoints;
+                    // Update level (affects companion point calculations)
+                    member.level = 1 + Math.floor(member.experiencePoints / 3);
+                });
             }
         });
         
@@ -2060,31 +2086,51 @@ class CharacterSheetApp {
     // alternate forms ("Benni / Benjamin"), then the trainer of a companion
     // (person icon) and the companions (paw icon).
     getSheetNameSwitchEntries(character) {
+        // Groups are a character with its alternate forms; companions hang off the
+        // group of their trainer. Shown: the rest of the current group ("/"), then
+        // the trainer's group and further up (person icon), then every other
+        // companion group of the whole family (paw icon), each with its forms.
         const entries = [];
-        const seen = new Set([character.id]);
+        const shown = new Set([character.id]);
         const add = (char, kind) => {
-            if (!char || seen.has(char.id)) return;
-            seen.add(char.id);
+            if (!char || shown.has(char.id)) return;
+            shown.add(char.id);
             entries.push({ char, kind });
         };
-        const byId = id => this.characters.find(char => char.id === id);
+        const addGroup = (group, firstKind) => {
+            group.forEach((member, index) => add(member, index === 0 ? firstKind : 'form'));
+        };
+        const trainerGroupOf = group => {
+            const root = group[0];
+            const trainer = root && root.isCompanion ? this.getCompanionTrainer(root) : null;
+            return trainer ? this.getFormFamily(trainer) : null;
+        };
+        const companionGroupsOf = group => this.characters
+            .filter(char => char.isCompanion && group.includes(this.getCompanionTrainer(char)))
+            .map(companion => this.getFormFamily(companion));
 
-        const hasAlternateFormFeat = (character.feats || []).some(feat => feat.name === 'Alternate Form');
-        if (hasAlternateFormFeat || character.isAlternateForm) {
-            // Primary form first, then the alternate forms in the order they were created
-            this.getRelatedCharacters(character)
-                .slice()
-                .sort((a, b) => (a.isAlternateForm ? 1 : 0) - (b.isAlternateForm ? 1 : 0))
-                .forEach(char => add(char, 'form'));
+        const ownGroup = this.getFormFamily(character);
+        ownGroup.forEach(member => add(member, 'form'));
+
+        // Up the chain of trainers
+        let top = ownGroup;
+        const visited = new Set([ownGroup[0] && ownGroup[0].id]);
+        for (let group = trainerGroupOf(ownGroup); group && !visited.has(group[0].id); group = trainerGroupOf(group)) {
+            visited.add(group[0].id);
+            addGroup(group, 'trainer');
+            top = group;
         }
 
-        // The character that owns the companions: the trainer itself, or the
-        // trainer of the companion shown
-        const trainer = character.isCompanion ? byId(character.parentCharacterId) : character;
-        if (trainer) {
-            if (character.isCompanion) add(trainer, 'trainer');
-            (trainer.companions || []).forEach(ref => add(byId(ref.characterId), 'companion'));
-        }
+        // Every companion group below the top trainer, depth first
+        const walk = (group, depth) => {
+            if (depth > 10) return;
+            companionGroupsOf(group).forEach(companionGroup => {
+                const isShownGroup = companionGroup.every(member => shown.has(member.id));
+                if (!isShownGroup) addGroup(companionGroup.filter(member => !shown.has(member.id)), 'companion');
+                walk(companionGroup, depth + 1);
+            });
+        };
+        walk(top, 0);
         return entries;
     }
 
@@ -6034,6 +6080,7 @@ class CharacterSheetApp {
             
             // Create the companion character with tier based on the Companion feat tier
             const companionCharacter = this.createCompanionCharacter(companionName, selectedTier);
+            this.newCompanionForFeat = companionCharacter;
             customDetails = companionName;
             
             // The companion has already been linked to the parent character in createCompanionCharacter
@@ -6107,6 +6154,11 @@ class CharacterSheetApp {
         
         this.currentCharacter.feats.push(feat);
         this.currentCharacter.usedFeatPoints += cost;
+        if (this.newCompanionForFeat) {
+            // Each Companion feat belongs to one companion
+            this.newCompanionForFeat.companionFeatId = feat.id;
+            this.newCompanionForFeat = null;
+        }
         
         // Track parent's own used feat points separately from companion spending
         if (this.currentCharacter.companions && this.currentCharacter.companions.length > 0) {
@@ -6366,6 +6418,7 @@ class CharacterSheetApp {
         if (feat.name === 'Companion' && newTierInt < 3 && !this.currentCharacter.manualSettings) {
             const borrowing = this.characters.filter(char => char.isCompanion &&
                 this.getCompanionTrainer(char) === this.currentCharacter &&
+                this.getCompanionFeat(char) === feat &&
                 this.getCompanionBorrowedFeatPoints(char) > 0);
             if (borrowing.length > 0) {
                 this.showNotification(`${borrowing.map(c => c.name).join(', ')} uses ${borrowing.length === 1 ? 'some of your' : 'your'} feat points. Remove those feats from the companion before lowering the Companion feat below Tier III.`, 'error');
@@ -6439,7 +6492,7 @@ class CharacterSheetApp {
         // Special handling for Companion feat tier changes
         if (feat.name === 'Companion') {
             
-            this.handleCompanionTierChange(feat.tier);
+            this.handleCompanionTierChange(feat.tier, feat);
         }
         
         this.autoSave();
@@ -6570,7 +6623,7 @@ class CharacterSheetApp {
     }
 
     // Handle Companion feat tier changes
-    handleCompanionTierChange(newTier) {
+    handleCompanionTierChange(newTier, companionFeat) {
         
         
         
@@ -6581,8 +6634,10 @@ class CharacterSheetApp {
         }
         
         // Find all companions of the current character
-        const companions = this.characters.filter(char => 
-            char.isCompanion && char.parentCharacterId === this.currentCharacter.id
+        // Only the companion of this Companion feat (the feat can be taken once per companion)
+        const companions = this.characters.filter(char =>
+            char.isCompanion && this.getCompanionTrainer(char) === this.currentCharacter &&
+            (!companionFeat || this.getCompanionFeat(char) === companionFeat)
         );
         
         console.log(`Found ${companions.length} companions:`, companions.map(comp => `${comp.name} (Tier ${comp.companionTier})`));
