@@ -1965,50 +1965,49 @@ class CharacterSheetApp {
 
     // Update alternate form switch buttons
     updateAlternateFormSwitch() {
-        const switchSection = document.getElementById('alternateFormSwitchSection');
-        const switchButtons = document.getElementById('alternateFormSwitchButtons');
-        
-        if (!switchSection || !switchButtons || !this.currentCharacter) {
-            if (switchSection) {
-                switchSection.style.setProperty('display', 'none', 'important');
-            }
-            return;
+        // The forms are shown as links beside the name in the sheet header
+        // ("Benni / Benjamin"); the old "Alternate Forms" button section stays hidden.
+        const oldSection = document.getElementById('alternateFormSwitchSection');
+        if (oldSection) {
+            oldSection.style.setProperty('display', 'none', 'important');
         }
-        
-        // Clear buttons first
-        switchButtons.innerHTML = '';
-        
-        // Check if character has Alternate Form feat or is an alternate form
-        const hasAlternateFormFeat = this.currentCharacter.feats && 
+
+        const nav = document.getElementById('sheetFormSwitch');
+        if (!nav) return;
+        nav.innerHTML = '';
+        nav.style.display = 'none';
+        if (!this.currentCharacter) return;
+
+        const hasAlternateFormFeat = this.currentCharacter.feats &&
             this.currentCharacter.feats.some(feat => feat.name === 'Alternate Form');
         const isAlternateForm = this.currentCharacter.isAlternateForm;
-        
-        // Get related characters (alternate forms or primary form)
-        const relatedCharacters = this.getRelatedCharacters(this.currentCharacter);
-        
-        // Show section if character has alternate forms OR is an alternate form
-        if ((hasAlternateFormFeat || isAlternateForm) && relatedCharacters.length > 0) {
-            switchSection.style.setProperty('display', 'block', 'important');
-            
-            // Populate buttons for related characters
-            relatedCharacters.forEach(relatedChar => {
-                const button = document.createElement('button');
-                
-                if (relatedChar.isAlternateForm) {
-                    button.className = 'switch-button alternate-form';
-                    button.innerHTML = `<i class="fas fa-magic"></i> Switch to ${relatedChar.name}`;
-                } else {
-                    button.className = 'switch-button primary-form';
-                    button.innerHTML = `<i class="fas fa-user"></i> Switch to ${relatedChar.name}`;
-                }
-                
-                button.onclick = () => this.switchToCharacter(relatedChar.id);
-                switchButtons.appendChild(button);
-            });
-        } else {
-            // Hide section if no alternate forms
-            switchSection.style.setProperty('display', 'none', 'important');
-        }
+        if (!hasAlternateFormFeat && !isAlternateForm) return;
+
+        // Primary form first, then the alternate forms in the order they were created
+        const relatedCharacters = this.getRelatedCharacters(this.currentCharacter)
+            .slice()
+            .sort((a, b) => (a.isAlternateForm ? 1 : 0) - (b.isAlternateForm ? 1 : 0));
+        if (relatedCharacters.length === 0) return;
+
+        relatedCharacters.forEach(relatedChar => {
+            const sep = document.createElement('span');
+            sep.className = 'form-switch-sep';
+            sep.setAttribute('aria-hidden', 'true');
+            sep.textContent = '/';
+
+            const link = document.createElement('button');
+            link.type = 'button';
+            link.className = 'form-switch-link';
+            link.textContent = relatedChar.name || 'Unnamed form';
+            link.title = relatedChar.isAlternateForm
+                ? `Switch to the alternate form ${relatedChar.name}`
+                : `Switch back to ${relatedChar.name}`;
+            link.onclick = () => this.switchToCharacter(relatedChar.id);
+
+            nav.appendChild(sep);
+            nav.appendChild(link);
+        });
+        nav.style.display = 'inline-flex';
     }
 
     // Update companion switch buttons
@@ -6968,14 +6967,7 @@ class CharacterSheetApp {
             customInputDiv.style.display = 'block';
             
             // Restore default textarea HTML if it was replaced by a dropdown
-            let textarea = document.getElementById('featCustomInputField');
-            if (!textarea) {
-                customInputDiv.innerHTML = `
-                    <label for="featCustomInputField">Optional Details:</label>
-                    <textarea id="featCustomInputField" placeholder="Enter optional details for this feat..." class="editable-only"></textarea>
-                `;
-                textarea = document.getElementById('featCustomInputField');
-            }
+            const textarea = this.ensureFeatCustomTextarea();
             
             // Update label and placeholder based on whether custom input is required
             const label = customInputDiv.querySelector('label');
@@ -14785,14 +14777,30 @@ class CharacterSheetApp {
         `;
     }
 
+    // Make sure #featCustomInput holds the label + textarea (feat selection clears it,
+    // and the dropdown-based feats replace it). Returns the textarea.
+    ensureFeatCustomTextarea() {
+        const customInputDiv = document.getElementById('featCustomInput');
+        let textarea = document.getElementById('featCustomInputField');
+        if (!textarea) {
+            customInputDiv.innerHTML = `
+                <label for="featCustomInputField">Optional Details:</label>
+                <textarea id="featCustomInputField" placeholder="Enter optional details for this feat..." class="editable-only"></textarea>
+            `;
+            textarea = document.getElementById('featCustomInputField');
+        }
+        return textarea;
+    }
+
     // Show custom input for Alternate Form feat
     showAlternateFormCustomInput() {
         const customInputDiv = document.getElementById('featCustomInput');
         customInputDiv.style.display = 'block';
         
-        // Update label and placeholder for alternate form name
+        // The container is emptied on every feat selection, so the name field has to be recreated here
+        const textarea = this.ensureFeatCustomTextarea();
         const label = customInputDiv.querySelector('label');
-        const textarea = document.getElementById('featCustomInputField');
+        textarea.value = '';
         
         if (label) {
             label.textContent = 'Alternate Form Name:';
@@ -14808,9 +14816,10 @@ class CharacterSheetApp {
         const customInputDiv = document.getElementById('featCustomInput');
         customInputDiv.style.display = 'block';
         
-        // Update label and placeholder for companion name
+        // The container is emptied on every feat selection, so the name field has to be recreated here
+        const textarea = this.ensureFeatCustomTextarea();
         const label = customInputDiv.querySelector('label');
-        const textarea = document.getElementById('featCustomInputField');
+        textarea.value = '';
         
         if (label) {
             label.textContent = 'Companion Name:';

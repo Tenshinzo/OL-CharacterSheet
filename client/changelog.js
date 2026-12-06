@@ -17,11 +17,21 @@
  */
 window.OL_CHANGELOG = [
     {
-        version: '1.5.2',
+        version: '1.6.1',
         date: '2026-12-06',
         fixes: [
             'The Demoralized bane is now available to characters who can invoke it with Persuasion.',
             "A GM looking at a player's sheet now also sees that player's own custom boons and banes.",
+        ],
+    },
+    {
+        version: '1.6.0',
+        date: '2026-12-06',
+        features: [
+            'Alternate forms are now listed beside the character name at the top of the sheet, for example "Benni / Benjamin": click a name to switch to that form.',
+        ],
+        fixes: [
+            'Taking the Alternate Form or Companion feat shows the name field again, so the new form or companion can be created.',
         ],
     },
     {
