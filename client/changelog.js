@@ -17,6 +17,23 @@
  */
 window.OL_CHANGELOG = [
     {
+        version: '1.9.0',
+        date: '2026-12-06',
+        features: [
+            'Choosing a feat to add now selects its lowest tier straight away, so you can add it without picking the tier first.',
+            'The list of options has a search field at the top that looks through names, descriptions and requirements.',
+            'The list of options can be filtered by attribute: boons and banes that use it and feats that require it. An optional power level narrows it to what that attribute score gives access to.',
+            'Companions are now listed beside the character name too, with a paw before each companion and a person icon before the trainer: click a name to switch. The whole family is always shown, including the alternate forms of companions, for example "Ash / Ash Form 🐾 Pikachu 🐾 Ditto / Ditto Mewtwo".',
+        ],
+        fixes: [
+            'Tier 3 companions can borrow feat points from their trainer again, also when the companion was first taken at a lower tier: the points are now worked out from the feats of both, so they stay correct after tier changes and removed feats.',
+            "Renaming a companion or an alternate form now also updates its name on the trainer's or main character's feat.",
+            'Lowering the Companion feat below Tier III is blocked while the companion still uses feat points borrowed from you.',
+            'With several companions, changing the tier of one Companion feat now only changes that companion.',
+            "A companion's alternate forms now share its damage, boons and other state like any other alternate form, and follow the trainer's experience.",
+        ],
+    },
+    {
         version: '1.8.0',
         date: '2026-12-06',
         summary: 'A better inventory, and the party\'s equipment for the GM.',
