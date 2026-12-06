@@ -4539,8 +4539,8 @@ class CharacterSheetApp {
                 if (banes1 !== banes2) return false;
                 
                 // Check universal properties
-                const uProps1 = JSON.stringify(item.universalProperties || []);
-                const uProps2 = JSON.stringify(newItem.universalProperties || []);
+                const uProps1 = this.universalPropertySignature(item);
+                const uProps2 = this.universalPropertySignature(newItem);
                 if (uProps1 !== uProps2) return false;
             }
             
@@ -4552,8 +4552,8 @@ class CharacterSheetApp {
                 if (item.speedReduction !== newItem.speedReduction) return false;
                 
                 // Check universal properties
-                const uProps1 = JSON.stringify(item.universalProperties || []);
-                const uProps2 = JSON.stringify(newItem.universalProperties || []);
+                const uProps1 = this.universalPropertySignature(item);
+                const uProps2 = this.universalPropertySignature(newItem);
                 if (uProps1 !== uProps2) return false;
             }
             
@@ -4564,8 +4564,8 @@ class CharacterSheetApp {
                 if (item.wealthLevel !== newItem.wealthLevel) return false;
                 
                 // Check universal properties
-                const uProps1 = JSON.stringify(item.universalProperties || []);
-                const uProps2 = JSON.stringify(newItem.universalProperties || []);
+                const uProps1 = this.universalPropertySignature(item);
+                const uProps2 = this.universalPropertySignature(newItem);
                 if (uProps1 !== uProps2) return false;
             }
             
@@ -5009,6 +5009,7 @@ class CharacterSheetApp {
                                     <div class="universal-property">
                                         <label><input type="checkbox" class="universal-property-checkbox" data-equipment-id="${item.id}" data-property="sentient" ${item.universalProperties && item.universalProperties.includes('sentient') ? 'checked' : ''}> Sentient</label>
                                     </div>
+                                    ${this.extraPropertyEditHtml(item)}
                                 </div>
                             </div>
 
@@ -5430,6 +5431,12 @@ class CharacterSheetApp {
             if (reliableBoonInput) equipment.reliableBoon = reliableBoonInput.value;
             if (reliablePowerLevelInput) equipment.reliablePowerLevel = parseInt(reliablePowerLevelInput.value) || 1;
         }
+
+        this.extraEquipmentProperties().forEach(prop => {
+            if (!prop.field || !equipment.universalProperties.includes(prop.key)) return;
+            const detailInput = equipmentElement.querySelector(`[data-property="${prop.key}"][data-field="${prop.field}"]`);
+            if (detailInput) equipment[prop.field] = this.cleanPropertyDetail(detailInput.value);
+        });
         
         // Refresh the display and auto-save
         this.populateEquipment();
@@ -5464,6 +5471,13 @@ class CharacterSheetApp {
                 const equipmentId = e.target.dataset.equipmentId;
                 const property = e.target.dataset.property;
                 const isChecked = e.target.checked;
+
+                // Extra properties: show or hide their detail field
+                if (this.extraEquipmentProperties().some(prop => prop.key === property)) {
+                    const detail = e.target.closest('.universal-property')?.querySelector('.universal-property-input');
+                    if (detail) detail.style.display = isChecked ? 'block' : 'none';
+                    return;
+                }
                 
                 this.toggleUniversalPropertyInputs(equipmentId, property, isChecked);
             }
@@ -11353,6 +11367,108 @@ class CharacterSheetApp {
         return clones.length;
     }
 
+    // === EXTRA EQUIPMENT PROPERTIES ===
+    // Rule properties that have no mechanics of their own in the app: a
+    // checkbox and, for some, one line of detail. They are stored in
+    // item.universalProperties like the others, the detail in item[field].
+    // To add one: add a line here and its description to
+    // GAME_DATABASE.weaponProperties under `dbName` (or `label`).
+
+    extraEquipmentProperties() {
+        return [
+            { key: 'augmenting', label: 'Augmenting' },
+            { key: 'potent', label: 'Potent' },
+            { key: 'special', label: 'Special', field: 'specialProperty', detailLabel: 'Special property', placeholder: 'What the item does' },
+            { key: 'attributeModifier', label: 'Attribute bonus/penalty', dbName: 'Attribute Bonus/Penalty', field: 'attributeModifier', detailLabel: 'Attribute bonus/penalty', placeholder: 'e.g. Might +1' },
+            { key: 'intelligent', label: 'Intelligent' },
+            { key: 'unfailing', label: 'Unfailing' },
+            { key: 'slaying', label: 'Slaying', field: 'slayingType', detailLabel: 'Slaying: creature type', placeholder: 'e.g. undead' },
+        ];
+    }
+
+    // Id of the checkbox in the add form, e.g. weaponAttributeModifier
+    extraPropertyInputId(type, prop) {
+        return type + prop.key.charAt(0).toUpperCase() + prop.key.slice(1);
+    }
+
+    cleanPropertyDetail(value) {
+        return String(value || '').trim().slice(0, 200);
+    }
+
+    // "Slaying (undead)", "Potent", ...
+    extraPropertyText(prop, item) {
+        const detail = prop.field ? this.cleanPropertyDetail(item[prop.field]) : '';
+        return detail ? `${prop.label} (${detail})` : prop.label;
+    }
+
+    // Everything that makes two items differ in their universal properties
+    universalPropertySignature(item) {
+        const props = item.universalProperties || [];
+        const details = this.extraEquipmentProperties()
+            .filter(prop => prop.field && props.includes(prop.key))
+            .map(prop => [prop.key, this.cleanPropertyDetail(item[prop.field])]);
+        return JSON.stringify([props, details]);
+    }
+
+    // Add the checkboxes and detail fields to the three "add equipment" forms
+    // (item, weapon, armor). Safe to call more than once.
+    renderExtraPropertyInputs() {
+        ['item', 'weapon', 'armor'].forEach(type => {
+            const fields = document.getElementById(`${type}Fields`);
+            const grid = fields ? fields.querySelector('.universal-properties-grid') : null;
+            const areaInput = document.getElementById(`${type}AreaSizeInput`);
+            if (!grid || !areaInput) return;
+
+            this.extraEquipmentProperties().forEach(prop => {
+                const id = this.extraPropertyInputId(type, prop);
+                if (document.getElementById(id)) return;
+
+                const label = document.createElement('label');
+                label.className = 'universal-property';
+                const checkbox = document.createElement('input');
+                checkbox.type = 'checkbox';
+                checkbox.id = id;
+                label.append(checkbox, ' ' + prop.label);
+                grid.appendChild(label);
+                if (!prop.field) return;
+
+                const wrap = document.createElement('div');
+                wrap.className = 'property-input';
+                wrap.id = id + 'Input';
+                wrap.style.display = 'none';
+                const group = document.createElement('div');
+                group.className = 'form-group';
+                const detailLabel = document.createElement('label');
+                detailLabel.htmlFor = id + 'Detail';
+                detailLabel.textContent = prop.detailLabel;
+                const detail = document.createElement('input');
+                detail.type = 'text';
+                detail.id = id + 'Detail';
+                detail.maxLength = 200;
+                detail.placeholder = prop.placeholder;
+                group.append(detailLabel, detail);
+                wrap.appendChild(group);
+                areaInput.parentElement.appendChild(wrap);
+                checkbox.addEventListener('change', () => {
+                    wrap.style.display = checkbox.checked ? 'block' : 'none';
+                });
+            });
+        });
+    }
+
+    // The same properties in the edit form of one item
+    extraPropertyEditHtml(item) {
+        const esc = (v) => window.OLCloud.escapeHtml(v);
+        const has = (key) => !!(item.universalProperties && item.universalProperties.includes(key));
+        return this.extraEquipmentProperties().map(prop => `
+                                    <div class="universal-property">
+                                        <label><input type="checkbox" class="universal-property-checkbox" data-equipment-id="${esc(item.id)}" data-property="${prop.key}" ${has(prop.key) ? 'checked' : ''}> ${esc(prop.label)}</label>
+                                        ${prop.field ? `<input type="text" class="universal-property-input" data-equipment-id="${esc(item.id)}" data-property="${prop.key}" data-field="${prop.field}" value="${esc(item[prop.field] || '')}" maxlength="200" placeholder="${esc(prop.placeholder)}" aria-label="${esc(prop.detailLabel)}"${has(prop.key) ? '' : ' style="display: none"'}>` : ''}
+                                    </div>`).join('');
+    }
+
+    // === END EXTRA EQUIPMENT PROPERTIES ===
+
     // === CAMPAIGN NOTES (board lives in notes-board.js) ===
 
     // Show the open character's notes on the board (mounts it on first use).
@@ -12545,6 +12661,7 @@ class CharacterSheetApp {
     setupUniversalPropertyListeners() {
         console.log('🔧 Setting up universal property listeners...');
         const equipmentTypes = ['item', 'weapon', 'armor'];
+        this.renderExtraPropertyInputs();
         
         equipmentTypes.forEach(type => {
             // Area property
@@ -12755,6 +12872,17 @@ class CharacterSheetApp {
         if (document.getElementById(`${type}Sentient`).checked) {
             equipment.universalProperties.push('sentient');
         }
+
+        // Properties without their own inputs above (Augmenting, Potent, legendary ones, ...)
+        this.extraEquipmentProperties().forEach(prop => {
+            const checkbox = document.getElementById(this.extraPropertyInputId(type, prop));
+            if (!checkbox || !checkbox.checked) return;
+            equipment.universalProperties.push(prop.key);
+            if (prop.field) {
+                const detail = document.getElementById(this.extraPropertyInputId(type, prop) + 'Detail');
+                equipment[prop.field] = this.cleanPropertyDetail(detail ? detail.value : '');
+            }
+        });
     }
 
     // Clear universal properties for equipment type
@@ -12769,6 +12897,15 @@ class CharacterSheetApp {
         document.getElementById(`${type}Powerful`).checked = false;
         document.getElementById(`${type}Reliable`).checked = false;
         document.getElementById(`${type}Sentient`).checked = false;
+        this.extraEquipmentProperties().forEach(prop => {
+            const id = this.extraPropertyInputId(type, prop);
+            const checkbox = document.getElementById(id);
+            if (checkbox) checkbox.checked = false;
+            const detail = document.getElementById(id + 'Detail');
+            if (detail) detail.value = '';
+            const wrap = document.getElementById(id + 'Input');
+            if (wrap) wrap.style.display = 'none';
+        });
         
         // Clear property-specific inputs
         document.getElementById(`${type}AreaSize`).value = '';
@@ -13727,14 +13864,23 @@ class CharacterSheetApp {
                     return `Cursed (${item.cursedBane || 'unknown'}, PL ${item.cursedPowerLevel || 1})`;
                 case 'persistent':
                     return `Persistent (${item.persistentBoon || 'unknown'}, PL ${item.persistentPowerLevel || 1})`;
-                default:
-                    return prop.charAt(0).toUpperCase() + prop.slice(1);
+                default: {
+                    const extra = this.extraEquipmentProperties().find(p => p.key === prop);
+                    return extra ? this.extraPropertyText(extra, item) : prop.charAt(0).toUpperCase() + prop.slice(1);
+                }
             }
         }).join(', ');
     }
 
     // Format individual universal property for display
     formatUniversalProperty(prop, item) {
+        const extra = this.extraEquipmentProperties().find(p => p.key === prop);
+        if (extra) {
+            // Free text is escaped; the popup gets the fixed property name only
+            const text = window.OLCloud.escapeHtml(this.extraPropertyText(extra, item));
+            return `<span class="clickable-property" onclick="window.app.showPropertyPopup('${extra.dbName || extra.label}', 'universal')" title="Click for description">${text}</span>`;
+        }
+
         let displayText = '';
         switch (prop) {
             case 'area':

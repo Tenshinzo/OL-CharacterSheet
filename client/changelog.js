@@ -17,6 +17,17 @@
  */
 window.OL_CHANGELOG = [
     {
+        version: '1.6.0',
+        date: '2026-12-06',
+        features: [
+            'All equipment properties from the rules can be chosen for weapons, armor and items: Augmenting, Potent and Special are new, and so are the legendary properties Attribute bonus/penalty, Intelligent, Unfailing and Slaying.',
+            'Special, Attribute bonus/penalty and Slaying take a short note (what it does, which attribute, which creature type) that is shown on the item.',
+        ],
+        fixes: [
+            'Two items that differ only in such a note are no longer stacked into one.',
+        ],
+    },
+    {
         version: '1.5.1',
         date: '2026-12-06',
         fixes: [

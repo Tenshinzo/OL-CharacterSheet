@@ -3138,7 +3138,11 @@ const GAME_DATABASE = {
         "Slow":"If you are wielding this weapon at the beginning of combat, you gain disadvantage 2 on your initiative roll. If you are not wielding the weapon but plan to use it on your first turn, this penalty is still applied. If you are wielding multiple weapons, your initiative modifier is equal to the slowest among them (slow, swift, or neither).",
         "Stationary":"The bulk and weight of this weapon is enormous. Moving it requires a focus action, which allows it to be moved up to 30 feet.",
         "Swift":"If you are wielding this weapon at the beginning of combat, you gain advantage 2 on your initiative roll. If you are not wielding the weapon but plan to use it on your first turn, you still get this bonus. If you are wielding multiple weapons, your initiative modifier is equal to the slowest among them (slow, swift, or neither).",
-        "Test":"Bebe"
+        "Special":"The item possesses a unique property that is explained in full detail in its description.",
+        "Attribute Bonus/Penalty":"Legendary item property. When wielding the item, the owner's attribute is increased or decreased by the amount indicated.",
+        "Intelligent":"Legendary item property. The item is sentient and possesses its own psyche and personality, including mental and social attributes. It also has the ability to communicate audibly or telepathically. The item description details any attribute scores as well as communication limits.",
+        "Unfailing":"Legendary item property. Any dice rolled when using this item's abilities treat a result of 1 as a result of the maximum instead. Rolling a 1 also results in a dice explosion just as if the die had rolled maximum. So, for example, rolling a 1 on a d8 would be treated as an 8. A 1 on a d20 would be a 20.",
+        "Slaying":"Legendary item property. When the item is used to make a damaging attack against the indicated creature type and exceeds the target's defense by 5 or more, the target immediately dies."
 
     }
 

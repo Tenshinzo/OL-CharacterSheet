@@ -99,6 +99,9 @@ Character objects stored on the server are the full in-memory shape (see `create
 
 Export strips database-derived fields (`cleanCharacterForExport` keeps e.g. feat `name`/`tier`/`customDetails`), and import rehydrates them from `GAME_DATABASE` (`reconstructCharacterFromExport`). Keep these two in sync when adding fields to feats/boons/banes/equipment.
 
+### Equipment properties
+An equipment entry has `properties` (weapon-only: `forceful`, `precise`, `defensive`, ...) and `universalProperties` (any type: `area`, `cursed`, `powerful`, ...), each with its own hand-written inputs in the add form (`index.html`, `addEquipment`, `addUniversalProperties`), in the per-item edit form (template in `populateEquipment`, `saveEquipmentChanges`) and in the formatters (`formatWeaponProperty`, `formatUniversalProperty`). Properties that need no mechanics (Augmenting, Potent, Special, Attribute bonus/penalty, Intelligent, Unfailing, Slaying) are instead one line each in `extraEquipmentProperties()` (`// === EXTRA EQUIPMENT PROPERTIES ===`): that list drives the add form (`renderExtraPropertyInputs`), the edit form (`extraPropertyEditHtml`), display and stacking. Add a new rule property there, with its description in `GAME_DATABASE.weaponProperties`, unless it changes numbers on the sheet. Free text from these fields is escaped on output.
+
 ### `gameDatabase.js`
 `GAME_DATABASE` has arrays `boons`, `banes`, `feats`, `perks`, `flaws`, `baseactions`, and an object `weaponProperties`. Entries are matched by `name` throughout script.js, and feats additionally by `tier`. Boons/banes carry `powerLevels`, `attributes`, `powerLevelDescriptions`; feats carry `cost`, `tiers`, `prerequisites`, `effects` keyed by tier, and optional `customInput*` fields that drive extra UI (see Alternate Form / Companion). Follow an existing entry as a template when adding content.
 
