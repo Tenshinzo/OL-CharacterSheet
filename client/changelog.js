@@ -26,7 +26,9 @@ window.OL_CHANGELOG = [
             'Companions are now listed beside the character name too, with a paw before each companion and a person icon before the trainer: click a name to switch.',
         ],
         fixes: [
-            'Tier 3 companions can borrow feat points from their trainer again: the points are now worked out from the feats both of them have, so they stay correct after tier changes and removed feats.',
+            'Tier 3 companions can borrow feat points from their trainer again, also when the companion was first taken at a lower tier: the points are now worked out from the feats of both, so they stay correct after tier changes and removed feats.',
+            "Renaming a companion or an alternate form now also updates its name on the trainer's or main character's feat.",
+            'Lowering the Companion feat below Tier III is blocked while the companion still uses feat points borrowed from you.',
         ],
     },
     {

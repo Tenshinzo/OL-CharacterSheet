@@ -2088,6 +2088,45 @@ class CharacterSheetApp {
         return entries;
     }
 
+    // Keep the references a character keeps to its companions and alternate
+    // forms in step with those characters: names change when a character is
+    // renamed and a companion's tier follows the Companion feat. The links
+    // themselves always go by id, so this is only about what is shown.
+    syncLinkReferences(character) {
+        if (!character) return;
+        const owners = new Set([character]);
+        const trainer = character.isCompanion ? this.getCompanionTrainer(character) : null;
+        if (trainer) owners.add(trainer);
+        const primary = character.isAlternateForm ? this.characters.find(c => c.id === character.primaryCharacterId) : null;
+        if (primary) owners.add(primary);
+
+        owners.forEach(owner => {
+            const renameFeat = (featName, oldName, newName) => {
+                (owner.feats || []).forEach(feat => {
+                    if (feat.name === featName && feat.customDetails === oldName) feat.customDetails = newName;
+                });
+            };
+            (owner.companions || []).forEach(ref => {
+                const companion = this.characters.find(c => c.id === ref.characterId);
+                if (!companion) return;
+                if (!companion.parentCharacterId) companion.parentCharacterId = owner.id;
+                const tier = this.getCompanionTier(companion);
+                if (tier && ref.tier !== tier) ref.tier = tier;
+                if (companion.name && ref.name !== companion.name) {
+                    renameFeat('Companion', ref.name, companion.name);
+                    ref.name = companion.name;
+                }
+            });
+            (owner.alternateForms || []).forEach(ref => {
+                const form = this.characters.find(c => c.id === ref.characterId);
+                if (form && form.name && ref.name !== form.name) {
+                    renameFeat('Alternate Form', ref.name, form.name);
+                    ref.name = form.name;
+                }
+            });
+        });
+    }
+
     // Render the switch links beside the name in the sheet header
     updateSheetNameSwitch() {
         const nav = document.getElementById('sheetFormSwitch');
@@ -2096,6 +2135,7 @@ class CharacterSheetApp {
         nav.style.display = 'none';
         if (!this.currentCharacter) return;
 
+        this.syncLinkReferences(this.currentCharacter);
         const entries = this.getSheetNameSwitchEntries(this.currentCharacter);
         if (entries.length === 0) return;
 
@@ -6321,6 +6361,20 @@ class CharacterSheetApp {
         if (!databaseFeat) return;
         if (databaseFeat.tiers && newTierInt > databaseFeat.tiers) return;
         
+        // A Tier 3 companion may be using the trainer's feat points: stepping the
+        // Companion feat down would leave it with feats it can no longer pay for
+        if (feat.name === 'Companion' && newTierInt < 3 && !this.currentCharacter.manualSettings) {
+            const borrowing = this.characters.filter(char => char.isCompanion &&
+                this.getCompanionTrainer(char) === this.currentCharacter &&
+                this.getCompanionBorrowedFeatPoints(char) > 0);
+            if (borrowing.length > 0) {
+                this.showNotification(`${borrowing.map(c => c.name).join(', ')} uses ${borrowing.length === 1 ? 'some of your' : 'your'} feat points. Remove those feats from the companion before lowering the Companion feat below Tier III.`, 'error');
+                const dropdown = document.getElementById(`feat-tier-${featId}`);
+                if (dropdown) dropdown.value = feat.tier || 1;
+                return;
+            }
+        }
+
         // Calculate cost changes
         const oldCost = feat.cost || 0;
         const newCost = databaseFeat.cost * newTierInt;
