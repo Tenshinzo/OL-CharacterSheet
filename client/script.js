@@ -1973,97 +1973,100 @@ class CharacterSheetApp {
 
     // Update alternate form switch buttons
     updateAlternateFormSwitch() {
-        // The forms are shown as links beside the name in the sheet header
-        // ("Benni / Benjamin"); the old "Alternate Forms" button section stays hidden.
+        // The old "Alternate Forms" button section stays hidden; the forms are
+        // shown as links beside the name (see updateSheetNameSwitch).
         const oldSection = document.getElementById('alternateFormSwitchSection');
-        if (oldSection) {
-            oldSection.style.setProperty('display', 'none', 'important');
+        if (oldSection) oldSection.style.setProperty('display', 'none', 'important');
+        this.updateSheetNameSwitch();
+    }
+
+    updateCompanionSwitch() {
+        // The old "Companions" button section stays hidden; companions and their
+        // trainer are shown as links beside the name (see updateSheetNameSwitch).
+        const oldSection = document.getElementById('companionSwitchSection');
+        if (oldSection) oldSection.style.setProperty('display', 'none', 'important');
+        this.updateSheetNameSwitch();
+    }
+
+    // === NAME SWITCH (FORMS & COMPANIONS BESIDE THE NAME) ===
+
+    // The characters to switch to from the sheet header, in display order:
+    // alternate forms ("Benni / Benjamin"), then the trainer of a companion
+    // (person icon) and the companions (paw icon).
+    getSheetNameSwitchEntries(character) {
+        const entries = [];
+        const seen = new Set([character.id]);
+        const add = (char, kind) => {
+            if (!char || seen.has(char.id)) return;
+            seen.add(char.id);
+            entries.push({ char, kind });
+        };
+        const byId = id => this.characters.find(char => char.id === id);
+
+        const hasAlternateFormFeat = (character.feats || []).some(feat => feat.name === 'Alternate Form');
+        if (hasAlternateFormFeat || character.isAlternateForm) {
+            // Primary form first, then the alternate forms in the order they were created
+            this.getRelatedCharacters(character)
+                .slice()
+                .sort((a, b) => (a.isAlternateForm ? 1 : 0) - (b.isAlternateForm ? 1 : 0))
+                .forEach(char => add(char, 'form'));
         }
 
+        // The character that owns the companions: the trainer itself, or the
+        // trainer of the companion shown
+        const trainer = character.isCompanion ? byId(character.parentCharacterId) : character;
+        if (trainer) {
+            if (character.isCompanion) add(trainer, 'trainer');
+            (trainer.companions || []).forEach(ref => add(byId(ref.characterId), 'companion'));
+        }
+        return entries;
+    }
+
+    // Render the switch links beside the name in the sheet header
+    updateSheetNameSwitch() {
         const nav = document.getElementById('sheetFormSwitch');
         if (!nav) return;
         nav.innerHTML = '';
         nav.style.display = 'none';
         if (!this.currentCharacter) return;
 
-        const hasAlternateFormFeat = this.currentCharacter.feats &&
-            this.currentCharacter.feats.some(feat => feat.name === 'Alternate Form');
-        const isAlternateForm = this.currentCharacter.isAlternateForm;
-        if (!hasAlternateFormFeat && !isAlternateForm) return;
+        const entries = this.getSheetNameSwitchEntries(this.currentCharacter);
+        if (entries.length === 0) return;
 
-        // Primary form first, then the alternate forms in the order they were created
-        const relatedCharacters = this.getRelatedCharacters(this.currentCharacter)
-            .slice()
-            .sort((a, b) => (a.isAlternateForm ? 1 : 0) - (b.isAlternateForm ? 1 : 0));
-        if (relatedCharacters.length === 0) return;
+        const SEPARATORS = {
+            form: { text: '/' },
+            trainer: { icon: 'fa-user', label: 'Trainer' },
+            companion: { icon: 'fa-paw', label: 'Companion' }
+        };
 
-        relatedCharacters.forEach(relatedChar => {
+        entries.forEach(({ char, kind }) => {
             const sep = document.createElement('span');
             sep.className = 'form-switch-sep';
             sep.setAttribute('aria-hidden', 'true');
-            sep.textContent = '/';
+            const sepInfo = SEPARATORS[kind];
+            if (sepInfo.icon) {
+                sep.classList.add('form-switch-sep--icon');
+                const icon = document.createElement('i');
+                icon.className = 'fas ' + sepInfo.icon;
+                sep.appendChild(icon);
+            } else {
+                sep.textContent = sepInfo.text;
+            }
 
             const link = document.createElement('button');
             link.type = 'button';
             link.className = 'form-switch-link';
-            link.textContent = relatedChar.name || 'Unnamed form';
-            link.title = relatedChar.isAlternateForm
-                ? `Switch to the alternate form ${relatedChar.name}`
-                : `Switch back to ${relatedChar.name}`;
-            link.onclick = () => this.switchToCharacter(relatedChar.id);
+            link.textContent = char.name || (kind === 'companion' ? 'Unnamed companion' : 'Unnamed form');
+            link.title = kind === 'companion' ? `Switch to the companion ${char.name}`
+                : kind === 'trainer' ? `Switch back to the trainer ${char.name}`
+                : char.isAlternateForm ? `Switch to the alternate form ${char.name}`
+                : `Switch back to ${char.name}`;
+            link.onclick = () => this.switchToCharacter(char.id);
 
             nav.appendChild(sep);
             nav.appendChild(link);
         });
         nav.style.display = 'inline-flex';
-    }
-
-    // Update companion switch buttons
-    updateCompanionSwitch() {
-        const switchSection = document.getElementById('companionSwitchSection');
-        const switchButtons = document.getElementById('companionSwitchButtons');
-        
-        if (!switchSection || !switchButtons || !this.currentCharacter) {
-            if (switchSection) {
-                switchSection.style.setProperty('display', 'none', 'important');
-            }
-            return;
-        }
-        
-        // Clear buttons first
-        switchButtons.innerHTML = '';
-        
-        // Check if character has Companion feat or is a companion
-        const hasCompanionFeat = this.currentCharacter.feats && 
-            this.currentCharacter.feats.some(feat => feat.name === 'Companion');
-        const isCompanion = this.currentCharacter.isCompanion;
-        
-        // Get related characters (companions or parent)
-        const relatedCharacters = this.getCompanionRelatedCharacters(this.currentCharacter);
-        
-        // Show section if character has companions OR is a companion
-        if ((hasCompanionFeat || isCompanion) && relatedCharacters.length > 0) {
-            switchSection.style.setProperty('display', 'block', 'important');
-            
-            // Populate buttons for related characters
-            relatedCharacters.forEach(relatedChar => {
-                const button = document.createElement('button');
-                
-                if (relatedChar.isCompanion) {
-                    button.className = 'switch-button companion';
-                    button.innerHTML = `<i class="fas fa-paw"></i> Switch to ${relatedChar.name}`;
-                } else {
-                    button.className = 'switch-button parent';
-                    button.innerHTML = `<i class="fas fa-user"></i> Switch to ${relatedChar.name}`;
-                }
-                
-                button.onclick = () => this.switchToCharacter(relatedChar.id);
-                switchButtons.appendChild(button);
-            });
-        } else {
-            // Hide section if no companions
-            switchSection.style.setProperty('display', 'none', 'important');
-        }
     }
 
     // Get companion-related characters (parent and companions)
