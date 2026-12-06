@@ -1739,17 +1739,10 @@ class CharacterSheetApp {
         } else if (character.isCompanion && character.maxFeatPoints !== undefined) {
             // Companion: use the stored maximum (calculated based on tier)
             // For Tier 3 companions, add available parent feat points
-            if (character.companionTier === 3) {
-                const parent = this.characters.find(char => char.id === character.parentCharacterId);
-                if (parent) {
-                    const parentBasePoints = 6 + parent.experiencePoints;
-                    const parentOwnUsedPoints = parent.ownUsedFeatPoints || 0;
-                    const parentAvailableForCompanion = parentBasePoints - parentOwnUsedPoints;
-                    const companionOwnPoints = character.maxFeatPoints;
-                    // Companion can use their own points + parent's available points (total - parent's own used)
-                    return companionOwnPoints + Math.max(0, parentAvailableForCompanion);
-                }
-                return character.maxFeatPoints;
+            if (Number(character.companionTier) === 3) {
+                // Own points plus what the trainer has not spent on its own feats
+                // or lent to its other companions
+                return character.maxFeatPoints + this.getTrainerFeatPointsForCompanion(character);
             } else {
                 return character.maxFeatPoints;
             }
@@ -1763,6 +1756,59 @@ class CharacterSheetApp {
     getCurrentCharacterAvailableFeatPoints() {
         if (!this.currentCharacter) return 0;
         return this.getCharacterAvailableFeatPoints(this.currentCharacter);
+    }
+
+    // Re-derive the stored feat point counters of a trainer and its Tier 3
+    // companions from their feats: the trainer's used points are its own feats
+    // plus what its companions borrow
+    syncCompanionFeatPointCounters(character) {
+        if (!character || character.manualSettings) return;
+        const trainer = character.isCompanion
+            ? this.characters.find(char => char.id === character.parentCharacterId)
+            : character;
+        if (!trainer || trainer.manualSettings) return;
+        const companions = this.characters.filter(char => char.isCompanion && char.parentCharacterId === trainer.id);
+        if (!companions.some(companion => Number(companion.companionTier) === 3)) return;
+
+        let lent = 0;
+        companions.forEach(companion => {
+            const borrowed = this.getCompanionBorrowedFeatPoints(companion);
+            companion.featPointsFromParent = borrowed;
+            lent += borrowed;
+        });
+        trainer.ownUsedFeatPoints = this.getOwnFeatCost(trainer);
+        trainer.usedFeatPoints = trainer.ownUsedFeatPoints + lent;
+    }
+
+    // Feat points a character has spent on its own feats, taken from the feats
+    // themselves (the stored counters can drift)
+    getOwnFeatCost(character) {
+        return (character && character.feats || []).reduce((sum, feat) => {
+            let cost = Number(feat.cost);
+            if (!Number.isFinite(cost)) {
+                const databaseFeat = window.GAME_DATABASE.feats.find(f => f.name === feat.name);
+                cost = databaseFeat ? databaseFeat.cost * (Number(feat.tier) || 1) : 0;
+            }
+            return sum + cost;
+        }, 0);
+    }
+
+    // Feat points a Tier 3 companion borrows from its trainer: what it spends beyond its own 3
+    getCompanionBorrowedFeatPoints(companion) {
+        if (!companion || Number(companion.companionTier) !== 3) return 0;
+        return Math.max(0, this.getOwnFeatCost(companion) - (companion.maxFeatPoints || 0));
+    }
+
+    // Feat points of the trainer a Tier 3 companion may still use: the trainer's
+    // total minus its own feats minus what its other companions borrow
+    getTrainerFeatPointsForCompanion(companion) {
+        const trainer = this.characters.find(char => char.id === companion.parentCharacterId);
+        if (!trainer) return 0;
+        const trainerTotal = 6 + (trainer.experiencePoints || 0);
+        const lentToOthers = this.characters
+            .filter(char => char.isCompanion && char.parentCharacterId === trainer.id && char.id !== companion.id)
+            .reduce((sum, other) => sum + this.getCompanionBorrowedFeatPoints(other), 0);
+        return Math.max(0, trainerTotal - this.getOwnFeatCost(trainer) - lentToOthers);
     }
 
     // Recalculate max points for alternate forms based on their parent's actual available points
@@ -6660,19 +6706,8 @@ class CharacterSheetApp {
         } else if (this.currentCharacter.isCompanion && this.currentCharacter.maxFeatPoints !== undefined) {
             // Companion: use the pre-calculated maximum (based on tier)
             // For Tier 3 companions, add available parent feat points
-            if (this.currentCharacter.companionTier === 3) {
-                const parent = this.characters.find(char => char.id === this.currentCharacter.parentCharacterId);
-                if (parent) {
-                    const parentBasePoints = 6 + parent.experiencePoints;
-                    const parentOwnUsedPoints = parent.ownUsedFeatPoints || 0;
-                    const parentAvailableForCompanion = parentBasePoints - parentOwnUsedPoints;
-                    const companionOwnPoints = this.currentCharacter.maxFeatPoints;
-                    // Companion can use their own points + parent's available points (total - parent's own used)
-                    availablePoints = companionOwnPoints + Math.max(0, parentAvailableForCompanion);
-                    
-                } else {
-                    availablePoints = this.currentCharacter.maxFeatPoints;
-                }
+            if (Number(this.currentCharacter.companionTier) === 3) {
+                availablePoints = this.getCharacterAvailableFeatPoints(this.currentCharacter);
             } else {
                 availablePoints = this.currentCharacter.maxFeatPoints;
             }
@@ -6683,6 +6718,7 @@ class CharacterSheetApp {
                 
             }
         }
+        this.syncCompanionFeatPointCounters(this.currentCharacter);
         const usedPoints = this.currentCharacter.usedFeatPoints;
         const remainingPoints = availablePoints - usedPoints;
         
@@ -11297,6 +11333,9 @@ class CharacterSheetApp {
         }
         if (character.usedFeatPoints === undefined) character.usedFeatPoints = 0;
         if (character.archetype === undefined) character.archetype = '';
+        if (character.companionTier !== undefined && character.companionTier !== null) {
+            character.companionTier = Number(character.companionTier) || character.companionTier;
+        }
         this.ensureFeatIds(character);
         this.migrateLegacyFields(character);
         this.migrateAdvantageDisadvantageCounts(character);

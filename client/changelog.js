@@ -25,6 +25,9 @@ window.OL_CHANGELOG = [
             'The list of options can be filtered by attribute: boons and banes that use it and feats that require it. An optional power level narrows it to what that attribute score gives access to.',
             'Companions are now listed beside the character name too, with a paw before each companion and a person icon before the trainer: click a name to switch.',
         ],
+        fixes: [
+            'Tier 3 companions can borrow feat points from their trainer again: the points are now worked out from the feats both of them have, so they stay correct after tier changes and removed feats.',
+        ],
     },
     {
         version: '1.7.0',
