@@ -11,6 +11,14 @@ A character sheet web app for the Open Legend RPG with user accounts, a MySQL-ba
 
 Production runs on a Hetzner box via Docker Compose at https://ol-character.de: a shared Caddy proxy stack (`deploy/docker-compose.proxy.yml`, network `olchar-proxy`) in front of per-instance app + MySQL stacks (`docker-compose.prod.yml`). `main` deploys to production (`/opt/olchar/app`); any branch can be deployed manually (Actions -> Deploy) to the test system https://test.ol-character.de (`/opt/olchar-test/app`). See `DEPLOY.md` for the runbook; `deploy/` holds Caddyfile, bootstrap/deploy/backup scripts; `.github/workflows/` has CI (lint + tests + docker build) and the deploy workflow.
 
+## Changelog
+
+Every change a user can notice must be recorded in `client/changelog.js` as part of the same change (same commit/PR): no feature, improvement or bug fix is done until its changelog line is written. This applies to every task from now on.
+
+- `window.OL_CHANGELOG` lists releases, newest first: `{ version, date, summary?, features: [], fixes: [] }`. New features and improvements go into `features`, bug fixes into `fixes`.
+- Write for players, not developers: one short, understandable sentence per change, in English, without file or function names. Leave out purely internal work (refactoring, tests, CI, deploy).
+- The topmost release's `version` is the app version shown in the header (`window.OL_APP_VERSION`). Add to the topmost release while it has not been deployed to production yet; otherwise start a new release above it. New features raise the minor version (1.2.0 -> 1.3.0), fix-only releases the patch version (1.2.0 -> 1.2.1). Set `date` (YYYY-MM-DD) to the day of the change.
+
 ## Running locally
 
 ```
@@ -38,7 +46,7 @@ Access model (`lib/permissions.js`): owners have full access; the GM of a group 
 Live updates: every write broadcasts `character.created|updated|deleted` (and `group.*`, `characters.refresh`) via `lib/hub.js` to the owner and interested GMs, excluding the originating `X-Client-Id`. The client reconciles and never echoes.
 
 ### Client (`client/`)
-Load order in `index.html`: `gameDatabase.js`, `api.js`, `auth-ui.js`, `groups-ui.js`, `admin-ui.js`, `feedback-ui.js` (bug report dialog → `POST /api/feedback` → GitHub issue), `script.js`. `api.js` exposes `window.OLCloud` (REST helpers, WebSocket with reconnect, and `sync`, a debounced outbound queue with offline retry and status events). The three `*-ui.js` modules render their pages into `#cloudPages` and expose `OLAuthUI` / `OLGroupsUI` / `OLAdminUI` with `mount()` / `show(route, params)`; their layout lives in `cloud.css`.
+Load order in `index.html`: `gameDatabase.js`, `api.js`, `auth-ui.js`, `groups-ui.js`, `admin-ui.js`, `feedback-ui.js` (bug report dialog → `POST /api/feedback` → GitHub issue), `changelog.js` (release list and app version, see "Changelog" above), `changelog-ui.js` (`OLChangelogUI`: changelog dialog, opened from the version button `#changelogButton` in the app header and from the user menu), `script.js`. `api.js` exposes `window.OLCloud` (REST helpers, WebSocket with reconnect, and `sync`, a debounced outbound queue with offline retry and status events). The three `*-ui.js` modules render their pages into `#cloudPages` and expose `OLAuthUI` / `OLGroupsUI` / `OLAdminUI` with `mount()` / `show(route, params)`; their layout lives in `cloud.css`.
 
 Styling is four stylesheets, loaded in this order (see "Styling" below): `theme.css` (design system), `sheet.css` (character sheet layout), `pages.css` (overview, options list, dialogs), `cloud.css` (account/groups/admin pages and the user menu). Fonts come from Google Fonts (EB Garamond for text, Cinzel and IM Fell English SC for headings).
 
