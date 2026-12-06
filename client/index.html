@@ -949,8 +949,12 @@
                             </div>
                         </div>
 
-                        <div class="subheading"><h4>Inventory</h4></div>
+                        <div class="subheading equipment-list-head">
+                            <h4>Inventory</h4>
+                            <input type="search" id="equipmentSearch" placeholder="Search equipment…" aria-label="Search equipment">
+                        </div>
                         <div class="equipment-list" id="equipmentList"></div>
+                        <p class="empty-note" id="equipmentNoMatch" style="display: none;">Nothing in the inventory matches the search.</p>
 
                         <div class="add-equipment-section panel">
                             <h5 class="add-equipment-header"><i class="fas fa-plus-circle"></i> Add New Equipment</h5>
@@ -995,9 +999,7 @@
                                     <div class="universal-properties-grid">
                                         <label class="universal-property"><input type="checkbox" id="itemArea"> Area</label>
                                         <label class="universal-property"><input type="checkbox" id="itemAutonomous"> Autonomous</label>
-                                        <label class="universal-property"><input type="checkbox" id="itemConsumable"> Consumable</label>
                                         <label class="universal-property"><input type="checkbox" id="itemCursed"> Cursed</label>
-                                        <label class="universal-property"><input type="checkbox" id="itemExpendable"> Expendable</label>
                                         <label class="universal-property"><input type="checkbox" id="itemPowerful"> Powerful</label>
                                         <label class="universal-property"><input type="checkbox" id="itemReliable"> Reliable</label>
                                         <label class="universal-property"><input type="checkbox" id="itemPersistent"> Persistent</label>
@@ -1083,9 +1085,7 @@
                                     <div class="universal-properties-grid">
                                         <label class="universal-property"><input type="checkbox" id="weaponArea"> Area</label>
                                         <label class="universal-property"><input type="checkbox" id="weaponAutonomous"> Autonomous</label>
-                                        <label class="universal-property"><input type="checkbox" id="weaponConsumable"> Consumable</label>
                                         <label class="universal-property"><input type="checkbox" id="weaponCursed"> Cursed</label>
-                                        <label class="universal-property"><input type="checkbox" id="weaponExpendable"> Expendable</label>
                                         <label class="universal-property"><input type="checkbox" id="weaponPowerful"> Powerful</label>
                                         <label class="universal-property"><input type="checkbox" id="weaponReliable"> Reliable</label>
                                         <label class="universal-property"><input type="checkbox" id="weaponPersistent"> Persistent</label>
@@ -1206,9 +1206,7 @@
                                     <div class="universal-properties-grid">
                                         <label class="universal-property"><input type="checkbox" id="armorArea"> Area</label>
                                         <label class="universal-property"><input type="checkbox" id="armorAutonomous"> Autonomous</label>
-                                        <label class="universal-property"><input type="checkbox" id="armorConsumable"> Consumable</label>
                                         <label class="universal-property"><input type="checkbox" id="armorCursed"> Cursed</label>
-                                        <label class="universal-property"><input type="checkbox" id="armorExpendable"> Expendable</label>
                                         <label class="universal-property"><input type="checkbox" id="armorPowerful"> Powerful</label>
                                         <label class="universal-property"><input type="checkbox" id="armorReliable"> Reliable</label>
                                         <label class="universal-property"><input type="checkbox" id="armorPersistent"> Persistent</label>
@@ -1259,6 +1257,25 @@
                                         </div>
                                     </div>
                                 </div>
+                                </div>
+
+                                <!-- Look and quick actions of the entry in the list -->
+                                <div class="equipment-quick-settings" id="equipmentQuickSettings">
+                                    <div class="form-group">
+                                        <label>Icon &amp; colour</label>
+                                        <div class="equipment-look">
+                                            <button type="button" class="icon-btn equipment-icon-btn" id="equipmentIconBtn" data-icon="" data-type="item" title="Choose an icon" aria-label="Choose an icon"><i class="fas fa-box"></i></button>
+                                            <span class="equipment-swatches" id="equipmentColorSwatches" data-color="plain"></span>
+                                        </div>
+                                    </div>
+                                    <div class="form-group">
+                                        <label><input type="checkbox" id="equipmentEquipable"> Equipable</label>
+                                        <p class="field-help">Shows the Equip button in the list. Weapons and armor always are.</p>
+                                    </div>
+                                    <div class="form-group">
+                                        <label><input type="checkbox" id="equipmentExpendable"> Expendable</label>
+                                        <p class="field-help">Gets used up: shows + and − for the quantity in the list.</p>
+                                    </div>
                                 </div>
 
                                 <div class="form-group">
@@ -1677,8 +1694,10 @@
     </footer>
 
     <script src="gameDatabase.js"></script>
+    <script src="dialogs.js"></script>
     <script src="hp.js"></script>
     <script src="notes-board.js"></script>
+    <script src="equipment.js"></script>
     <script src="api.js"></script>
     <script src="auth-ui.js"></script>
     <script src="groups-ui.js"></script>

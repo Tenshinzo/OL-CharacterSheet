@@ -298,7 +298,7 @@ class CharacterSheetApp {
 
             
             // Navigation tabs
-            const navTabs = document.querySelectorAll('.nav-tab');
+            const navTabs = document.querySelectorAll('#characterSheetPage .nav-tab');
             // Navigation tabs found
             navTabs.forEach(tab => {
                 tab.addEventListener('click', (e) => {
@@ -898,7 +898,8 @@ class CharacterSheetApp {
             document.querySelectorAll('#characterSheetPage .content-section').forEach(section => {
                 section.classList.toggle('active', section.id === sectionName + 'Section');
             });
-            document.querySelectorAll('.nav-tab').forEach(tab => {
+            // Only the sheet's own tabs: other pages use the tab bar too
+            document.querySelectorAll('#characterSheetPage .nav-tab').forEach(tab => {
                 tab.classList.toggle('active', tab.dataset.section === sectionName);
             });
 
@@ -1046,8 +1047,14 @@ class CharacterSheetApp {
     }
 
     // Create a new character
-    createNewCharacter() {
-        const name = prompt('Enter character name:');
+    async createNewCharacter() {
+        const name = await this.promptDialog({
+            title: 'New character',
+            label: 'Character name',
+            placeholder: 'e.g. Vera Stormhand',
+            confirmLabel: 'Create',
+            maxLength: 200,
+        });
         if (!name) return;
         
         const newChar = {
@@ -4800,11 +4807,16 @@ class CharacterSheetApp {
     }
 
     // Rest for ten minutes: HP back to the maximum, lethal damage stays
-    resetHP() {
+    async resetHP() {
         if (!this.currentCharacter) return;
 
-        const confirmed = confirm('Rest for ten minutes? Hit points return to their maximum. Lethal damage stays.');
-        if (!confirmed) return;
+        const confirmed = await this.confirmDialog({
+            title: 'Rest for ten minutes?',
+            message: 'Hit points return to their maximum. Lethal damage stays.',
+            confirmLabel: 'Rest',
+            danger: false,
+        });
+        if (!confirmed || !this.currentCharacter) return;
 
         const result = window.OLHitPoints.rest(this.currentCharacter);
         this.commitHP(result.state);
@@ -4813,11 +4825,15 @@ class CharacterSheetApp {
     }
 
     // Remove all lethal damage
-    resetLethalDamage() {
+    async resetLethalDamage() {
         if (!this.currentCharacter) return;
 
-        const confirmed = confirm('Remove all lethal damage? This restores the maximum hit points.');
-        if (!confirmed) return;
+        const confirmed = await this.confirmDialog({
+            title: 'Remove all lethal damage?',
+            message: 'This restores the maximum hit points.',
+            confirmLabel: 'Remove',
+        });
+        if (!confirmed || !this.currentCharacter) return;
 
         const result = window.OLHitPoints.clearLethalDamage(this.currentCharacter);
         this.commitHP(result.state);
@@ -4859,8 +4875,8 @@ class CharacterSheetApp {
                 if (banes1 !== banes2) return false;
                 
                 // Check universal properties
-                const uProps1 = JSON.stringify(item.universalProperties || []);
-                const uProps2 = JSON.stringify(newItem.universalProperties || []);
+                const uProps1 = this.universalPropertySignature(item);
+                const uProps2 = this.universalPropertySignature(newItem);
                 if (uProps1 !== uProps2) return false;
             }
             
@@ -4872,8 +4888,8 @@ class CharacterSheetApp {
                 if (item.speedReduction !== newItem.speedReduction) return false;
                 
                 // Check universal properties
-                const uProps1 = JSON.stringify(item.universalProperties || []);
-                const uProps2 = JSON.stringify(newItem.universalProperties || []);
+                const uProps1 = this.universalPropertySignature(item);
+                const uProps2 = this.universalPropertySignature(newItem);
                 if (uProps1 !== uProps2) return false;
             }
             
@@ -4884,8 +4900,8 @@ class CharacterSheetApp {
                 if (item.wealthLevel !== newItem.wealthLevel) return false;
                 
                 // Check universal properties
-                const uProps1 = JSON.stringify(item.universalProperties || []);
-                const uProps2 = JSON.stringify(newItem.universalProperties || []);
+                const uProps1 = this.universalPropertySignature(item);
+                const uProps2 = this.universalPropertySignature(newItem);
                 if (uProps1 !== uProps2) return false;
             }
             
@@ -4915,6 +4931,9 @@ class CharacterSheetApp {
             equipped: false,
             quantity: quantity
         };
+
+        // Look and quick actions (see // === EQUIPMENT LIST ===)
+        Object.assign(equipment, this.readEquipmentQuickSettings(document.getElementById('equipmentQuickSettings'), type));
         
         // Add weapon-specific fields
         if (type === 'weapon') {
@@ -5028,6 +5047,7 @@ class CharacterSheetApp {
         document.getElementById('equipmentName').value = '';
         document.getElementById('equipmentEffects').value = '';
         document.getElementById('equipmentQuantity').value = '1';
+        this.resetEquipmentQuickSettings();
     }
 
     // Populate equipment list
@@ -5037,8 +5057,8 @@ class CharacterSheetApp {
         const equipmentList = document.getElementById('equipmentList');
         equipmentList.innerHTML = '';
         
-        // Sort equipment alphabetically by name
-        const sortedEquipment = this.sortItemsAlphabetically(this.currentCharacter.equipment);
+        // The stored order is the order shown: entries are sorted by drag and drop
+        const sortedEquipment = this.currentCharacter.equipment || [];
         
         sortedEquipment.forEach(item => {
             
@@ -5068,16 +5088,24 @@ class CharacterSheetApp {
                 }
             }
             
+            const E = window.OLEquipment;
+            const escapeHtml = window.OLCloud.escapeHtml;
+            const quick = E.quickActions(item);
+            const quantity = E.quantityOf(item);
+            // An expendable entry always shows how many are left, also 1 and 0
+            const quantityDisplay = (quick.quantity || quantity !== 1) ? ` <span class="equipment-quantity">×${quantity}</span>` : '';
+            const iconInfo = E.iconOf(item);
+
             const itemElement = document.createElement('div');
-            itemElement.className = `equipment-item ${item.equipped ? 'equipped' : ''}`;
-            
-            const quantity = item.quantity || 1;
-            const quantityDisplay = quantity > 1 ? ` x${quantity}` : '';
+            itemElement.className = `equipment-item equipment-item--${E.colorOf(item)}${item.equipped ? ' equipped' : ''}${quick.quantity && quantity === 0 ? ' is-empty' : ''}`;
+            itemElement.dataset.equipmentRow = item.id;
             
             itemElement.innerHTML = `
+                <span class="equipment-grip" title="Drag to sort" aria-hidden="true"><i class="fas fa-grip-vertical"></i></span>
+                <span class="equipment-icon" title="${escapeHtml(iconInfo.label)}"><i class="fas ${iconInfo.icon}"></i></span>
                 <div class="equipment-info">
-                    <div class="equipment-name">${item.name}${quantityDisplay}</div>
-                    <div class="equipment-type">${item.type}</div>
+                    <div class="equipment-name">${escapeHtml(item.name)}${quantityDisplay}${item.equipped ? ' <span class="tag tag--good">Equipped</span>' : ''}</div>
+                    <div class="equipment-type">${escapeHtml(item.type)}</div>
                         <!-- Summary tags, always visible -->
                         <div class="equipment-details-compact">
                             ${('wealthLevel' in item) ? `<span class="detail-tag">WL: ${item.wealthLevel}</span>` : ''}
@@ -5130,6 +5158,8 @@ class CharacterSheetApp {
                                     <input type="number" class="equipment-wealth-input" data-equipment-id="${item.id}" data-field="wealthLevel" value="${item.wealthLevel || 0}" min="0" max="10">
                                 </div>
                             </div>
+
+                            ${this.equipmentQuickSettingsHtml(item)}
 
                             <!-- Description -->
                             <div class="equipment-effects">
@@ -5288,9 +5318,6 @@ class CharacterSheetApp {
                                         <label><input type="checkbox" class="universal-property-checkbox" data-equipment-id="${item.id}" data-property="autonomous" ${item.universalProperties && item.universalProperties.includes('autonomous') ? 'checked' : ''}> Autonomous</label>
                                     </div>
                                     <div class="universal-property">
-                                        <label><input type="checkbox" class="universal-property-checkbox" data-equipment-id="${item.id}" data-property="consumable" ${item.universalProperties && item.universalProperties.includes('consumable') ? 'checked' : ''}> Consumable</label>
-                                    </div>
-                                    <div class="universal-property">
                                         <label><input type="checkbox" class="universal-property-checkbox" data-equipment-id="${item.id}" data-property="cursed" ${item.universalProperties && item.universalProperties.includes('cursed') ? 'checked' : ''}> Cursed</label>
                                         ${item.universalProperties && item.universalProperties.includes('cursed') ? `
                                             <select class="universal-property-input" data-equipment-id="${item.id}" data-property="cursed" data-field="cursedBane">
@@ -5302,9 +5329,6 @@ class CharacterSheetApp {
                                                 ${[1,2,3,4,5,6,7,8,9,10].map(pl => `<option value="${pl}" ${item.cursedPowerLevel === pl ? 'selected' : ''}>${pl}</option>`).join('')}
                                             </select>
                                         ` : ''}
-                                    </div>
-                                    <div class="universal-property">
-                                        <label><input type="checkbox" class="universal-property-checkbox" data-equipment-id="${item.id}" data-property="expendable" ${item.universalProperties && item.universalProperties.includes('expendable') ? 'checked' : ''}> Expendable</label>
                                     </div>
                                     <div class="universal-property">
                                         <label><input type="checkbox" class="universal-property-checkbox" data-equipment-id="${item.id}" data-property="persistent" ${item.universalProperties && item.universalProperties.includes('persistent') ? 'checked' : ''}> Persistent</label>
@@ -5329,6 +5353,7 @@ class CharacterSheetApp {
                                     <div class="universal-property">
                                         <label><input type="checkbox" class="universal-property-checkbox" data-equipment-id="${item.id}" data-property="sentient" ${item.universalProperties && item.universalProperties.includes('sentient') ? 'checked' : ''}> Sentient</label>
                                     </div>
+                                    ${this.extraPropertyEditHtml(item)}
                                 </div>
                             </div>
 
@@ -5345,12 +5370,19 @@ class CharacterSheetApp {
                     </div>
                 </div>
                 <div class="equipment-actions">
-                    <button class="btn btn-small btn-secondary view-mode-btn" onclick="window.app.toggleEquipmentDetails('${item.id}')">
-                        <i class="fas fa-edit"></i> Edit
-                    </button>
+                    ${quick.quantity ? `
+                    <span class="equipment-stepper">
+                        <button class="icon-btn view-mode-btn" onclick="window.app.changeEquipmentQuantity('${item.id}', -1)" ${quantity <= 0 ? 'disabled' : ''} aria-label="One less" title="One less"><i class="fas fa-minus"></i></button>
+                        <span class="equipment-stepper-value" aria-label="Quantity">${quantity}</span>
+                        <button class="icon-btn view-mode-btn" onclick="window.app.changeEquipmentQuantity('${item.id}', 1)" aria-label="One more" title="One more"><i class="fas fa-plus"></i></button>
+                    </span>` : ''}
+                    ${quick.equip ? `
                     <button class="btn btn-small ${item.equipped ? 'btn-secondary' : 'btn-success'} view-mode-btn" 
                             onclick="window.app.toggleEquipment('${item.id}')">
                         ${item.equipped ? 'Unequip' : 'Equip'}
+                    </button>` : ''}
+                    <button class="btn btn-small btn-secondary view-mode-btn" onclick="window.app.toggleEquipmentDetails('${item.id}')">
+                        <i class="fas fa-edit"></i> Edit
                     </button>
                     <button class="btn btn-small btn-danger view-mode-btn" onclick="window.app.removeEquipment('${item.id}')" aria-label="Remove" title="Remove"><i class="fas fa-trash"></i></button>
                 </div>
@@ -5359,6 +5391,7 @@ class CharacterSheetApp {
             equipmentList.appendChild(itemElement);
         });
         
+        this.applyEquipmentFilter();
         this.updateEquippedDisplay();
     }
 
@@ -5572,7 +5605,22 @@ class CharacterSheetApp {
     }
 
     // Remove equipment
-    removeEquipment(equipmentId) {
+    // Ask before deleting; the deletion itself is performRemoveEquipment()
+    async removeEquipment(equipmentId) {
+        if (!this.currentCharacter) return;
+
+        const equipment = this.currentCharacter.equipment.find(e => e.id === equipmentId);
+        if (!equipment) return;
+        const quantity = window.OLEquipment.quantityOf(equipment);
+        const confirmed = await this.confirmDialog({
+            title: 'Delete equipment?',
+            message: `"${equipment.name || 'This entry'}"${quantity > 1 ? ` (×${quantity})` : ''} will be removed from the inventory.`,
+            confirmLabel: 'Delete',
+        });
+        if (confirmed) this.performRemoveEquipment(equipmentId);
+    }
+
+    performRemoveEquipment(equipmentId) {
         if (!this.currentCharacter) return;
         
         // Check if this equipment is cursed and equipped before removing it
@@ -5653,8 +5701,13 @@ class CharacterSheetApp {
         const effectsField = equipmentElement.querySelector('.equipment-effects-edit');
 
         if (nameInput) equipment.name = nameInput.value;
-        if (quantityInput) equipment.quantity = Math.max(1, parseInt(quantityInput.value) || 1);
         if (typeInput) equipment.type = typeInput.value;
+        const quickSettings = this.readEquipmentQuickSettings(equipmentElement.querySelector('.equipment-quick-settings'), equipment.type);
+        if (quantityInput) {
+            // An expendable entry may be used up (0); anything else is at least 1
+            const typed = parseInt(quantityInput.value);
+            equipment.quantity = quickSettings.expendable ? Math.max(0, Number.isFinite(typed) ? typed : 1) : Math.max(1, typed || 1);
+        }
         if (wealthInput) equipment.wealthLevel = parseInt(wealthInput.value) || 0;
         if (effectsField) equipment.effects = effectsField.value.trim();
         
@@ -5716,6 +5769,12 @@ class CharacterSheetApp {
         const universalPropertyCheckboxes = equipmentElement.querySelectorAll('.universal-property-checkbox:checked');
         equipment.universalProperties = Array.from(universalPropertyCheckboxes).map(cb => cb.dataset.property);
 
+        // Look and quick actions; "expendable" is stored with the universal properties
+        if (quickSettings.expendable) equipment.universalProperties.push('expendable');
+        equipment.icon = quickSettings.icon;
+        equipment.color = quickSettings.color;
+        if (equipment.type === 'item') equipment.equipable = quickSettings.equipable;
+
         // Get universal property values
         if (equipment.universalProperties.includes('area')) {
             const areaInput = equipmentElement.querySelector(`[data-property="area"][data-field="areaSize"]`);
@@ -5750,6 +5809,12 @@ class CharacterSheetApp {
             if (reliableBoonInput) equipment.reliableBoon = reliableBoonInput.value;
             if (reliablePowerLevelInput) equipment.reliablePowerLevel = parseInt(reliablePowerLevelInput.value) || 1;
         }
+
+        this.extraEquipmentProperties().forEach(prop => {
+            if (!prop.field || !equipment.universalProperties.includes(prop.key)) return;
+            const detailInput = equipmentElement.querySelector(`[data-property="${prop.key}"][data-field="${prop.field}"]`);
+            if (detailInput) equipment[prop.field] = this.cleanPropertyDetail(detailInput.value);
+        });
         
         // Refresh the display and auto-save
         this.populateEquipment();
@@ -5784,6 +5849,13 @@ class CharacterSheetApp {
                 const equipmentId = e.target.dataset.equipmentId;
                 const property = e.target.dataset.property;
                 const isChecked = e.target.checked;
+
+                // Extra properties: show or hide their detail field
+                if (this.extraEquipmentProperties().some(prop => prop.key === property)) {
+                    const detail = e.target.closest('.universal-property')?.querySelector('.universal-property-input');
+                    if (detail) detail.style.display = isChecked ? 'block' : 'none';
+                    return;
+                }
                 
                 this.toggleUniversalPropertyInputs(equipmentId, property, isChecked);
             }
@@ -9353,7 +9425,7 @@ class CharacterSheetApp {
     }
 
     // Delete character from main page
-    deleteCharacter(characterId) {
+    async deleteCharacter(characterId) {
         const character = this.characters.find(c => c.id === characterId);
         if (!character) return;
         
@@ -9363,7 +9435,12 @@ class CharacterSheetApp {
         }
         const family = this.getAllCharactersInHierarchy(character);
         const extra = family.length > 1 ? ` This also deletes ${family.length - 1} linked form(s)/companion(s).` : '';
-        if (confirm(`Are you sure you want to delete "${character.name}"?${extra}`)) {
+        const confirmed = await this.confirmDialog({
+            title: 'Delete character?',
+            message: `"${character.name}" will be deleted.${extra}\n\nThis cannot be undone.`,
+            confirmLabel: 'Delete',
+        });
+        if (confirmed) {
             this.removeCharactersLocally(family.map(c => c.id));
             window.OLCloud.sync.queueDelete(characterId);
             this.updateCharacterGrid();
@@ -11467,6 +11544,15 @@ class CharacterSheetApp {
         this.ensureFeatIds(character);
         this.migrateLegacyFields(character);
         this.migrateAdvantageDisadvantageCounts(character);
+        // Equipment: "consumable" became "expendable", items got "equipable"
+        if (window.OLEquipment) window.OLEquipment.migrateEquipment(character.equipment);
+        // The inventory used to be shown alphabetically whatever the stored
+        // order was. Keep that as the starting order, once, now that the
+        // stored order is what is shown.
+        if (!character.equipmentOrderManual && Array.isArray(character.equipment)) {
+            character.equipment = this.sortItemsAlphabetically(character.equipment);
+            character.equipmentOrderManual = true;
+        }
     }
 
     setCharacterMeta(id, meta) {
@@ -11830,8 +11916,13 @@ class CharacterSheetApp {
         const close = () => modal.remove();
         modal.querySelector('#legacyImportClose').onclick = close;
         modal.querySelector('#legacyImportLater').onclick = () => { sessionStorage.setItem('olLegacyImportDismissed', this.currentUser?.id || '1'); close(); };
-        modal.querySelector('#legacyImportDiscard').onclick = () => {
-            if (!confirm('Discard the characters stored in this browser? This cannot be undone.')) return;
+        modal.querySelector('#legacyImportDiscard').onclick = async () => {
+            const confirmed = await this.confirmDialog({
+                title: 'Discard stored characters?',
+                message: 'The characters stored in this browser will be discarded. This cannot be undone.',
+                confirmLabel: 'Discard',
+            });
+            if (!confirmed) return;
             localStorage.setItem('openLegendCharacters_backup', localStorage.getItem('openLegendCharacters') || '[]');
             localStorage.removeItem('openLegendCharacters');
             close();
@@ -11897,6 +11988,413 @@ class CharacterSheetApp {
         if (this.isMainPageVisible()) this.updateCharacterGrid();
         return clones.length;
     }
+
+    // === EQUIPMENT LIST (logic in equipment.js) ===
+    // The inventory list of the sheet: search, drag-and-drop sorting, quick
+    // buttons, icon and colour of an entry, and the delete confirmation.
+
+    // Wire everything that is not rendered per entry. Safe to call twice.
+    setupEquipmentList() {
+        if (this.equipmentListReady) return;
+        const list = document.getElementById('equipmentList');
+        const search = document.getElementById('equipmentSearch');
+        if (!list || !search || !window.OLEquipment) return;
+        this.equipmentListReady = true;
+        this.equipmentFilter = '';
+
+        search.addEventListener('input', () => {
+            this.equipmentFilter = search.value;
+            this.applyEquipmentFilter();
+        });
+        list.addEventListener('pointerdown', (ev) => {
+            const grip = ev.target.closest('.equipment-grip');
+            if (grip) this.startEquipmentDrag(ev, grip.closest('.equipment-item'));
+        });
+
+        // Icon button and colour swatches, in the add form and in every edit form
+        document.addEventListener('click', (ev) => {
+            const iconButton = ev.target.closest('.equipment-icon-btn');
+            if (iconButton) {
+                ev.preventDefault();
+                this.openEquipmentIconMenu(iconButton);
+                return;
+            }
+            const swatch = ev.target.closest('.equipment-swatch');
+            if (swatch) {
+                ev.preventDefault();
+                this.setEquipmentSwatch(swatch.parentElement, swatch.dataset.color);
+            }
+        });
+
+        const swatches = document.getElementById('equipmentColorSwatches');
+        if (swatches) swatches.innerHTML = this.equipmentSwatchesHtml('plain');
+        this.resetEquipmentQuickSettings();
+    }
+
+    // -- search ---------------------------------------------------------------
+
+    // Hide the entries that do not match the search; sorting is off meanwhile.
+    applyEquipmentFilter() {
+        const list = document.getElementById('equipmentList');
+        if (!list || !this.currentCharacter || !window.OLEquipment) return;
+        const query = (this.equipmentFilter || '').trim();
+        const byId = new Map((this.currentCharacter.equipment || []).map(e => [e.id, e]));
+        let shown = 0;
+        list.querySelectorAll('.equipment-item').forEach(row => {
+            const item = byId.get(row.dataset.equipmentRow);
+            const visible = !query || window.OLEquipment.matches(item, query);
+            row.style.display = visible ? '' : 'none';
+            if (visible) shown++;
+        });
+        list.classList.toggle('is-filtered', !!query);
+        const noMatch = document.getElementById('equipmentNoMatch');
+        if (noMatch) noMatch.style.display = query && shown === 0 && byId.size > 0 ? 'block' : 'none';
+    }
+
+    // -- quantity -------------------------------------------------------------
+
+    changeEquipmentQuantity(equipmentId, delta) {
+        if (!this.currentCharacter) return;
+        const equipment = this.currentCharacter.equipment.find(e => e.id === equipmentId);
+        if (!equipment) return;
+        const next = window.OLEquipment.adjustQuantity(equipment, delta);
+        if (next === window.OLEquipment.quantityOf(equipment)) return;
+        equipment.quantity = next;
+        this.populateEquipment();
+        this.syncEquipmentToRelatedCharacters();
+        this.autoSave();
+    }
+
+    // -- sorting --------------------------------------------------------------
+
+    // Drag an entry by its grip; a line shows where it would be dropped.
+    startEquipmentDrag(ev, row) {
+        if (!row || !this.currentCharacter || (ev.button !== undefined && ev.button !== 0)) return;
+        const list = document.getElementById('equipmentList');
+        if (list.classList.contains('is-filtered')) return;
+        ev.preventDefault();
+        const grip = ev.target.closest('.equipment-grip');
+        grip.setPointerCapture(ev.pointerId);
+        row.classList.add('is-dragging');
+        list.classList.add('is-sorting');
+        let target = null;
+        let after = false;
+
+        const clearMark = () => {
+            if (target) target.classList.remove('drop-before', 'drop-after');
+        };
+        const onMove = (e) => {
+            // Keep the list moving when the pointer nears the edge of the window
+            if (e.clientY < 70) window.scrollBy(0, -14);
+            else if (e.clientY > window.innerHeight - 70) window.scrollBy(0, 14);
+            const hit = document.elementFromPoint(e.clientX, e.clientY);
+            const over = hit ? hit.closest('.equipment-item') : null;
+            clearMark();
+            target = over && over !== row && list.contains(over) ? over : null;
+            if (!target) return;
+            const rect = target.getBoundingClientRect();
+            after = e.clientY > rect.top + rect.height / 2;
+            target.classList.add(after ? 'drop-after' : 'drop-before');
+        };
+        const onUp = (e, cancelled) => {
+            grip.removeEventListener('pointermove', onMove);
+            grip.removeEventListener('pointerup', onDrop);
+            grip.removeEventListener('pointercancel', onCancel);
+            clearMark();
+            row.classList.remove('is-dragging');
+            list.classList.remove('is-sorting');
+            if (cancelled || !target) return;
+            const before = this.currentCharacter.equipment.map(e => e.id).join('|');
+            const next = window.OLEquipment.reorder(this.currentCharacter.equipment, row.dataset.equipmentRow, target.dataset.equipmentRow, after);
+            if (next.map(e => e.id).join('|') === before) return;
+            this.currentCharacter.equipment = next;
+            this.populateEquipment();
+            this.syncEquipmentToRelatedCharacters();
+            this.autoSave();
+        };
+        const onDrop = (e) => onUp(e, false);
+        const onCancel = (e) => onUp(e, true);
+        grip.addEventListener('pointermove', onMove);
+        grip.addEventListener('pointerup', onDrop);
+        grip.addEventListener('pointercancel', onCancel);
+    }
+
+    // -- icon, colour, equipable, expendable ------------------------------------
+
+    equipmentSwatchesHtml(selected) {
+        return window.OLEquipment.COLORS.map(color =>
+            `<button type="button" class="equipment-swatch equipment-item--${color}${color === selected ? ' is-selected' : ''}" data-color="${color}" title="Colour: ${color}" aria-label="Colour ${color}"></button>`
+        ).join('');
+    }
+
+    setEquipmentSwatch(container, color) {
+        if (!container) return;
+        container.dataset.color = window.OLEquipment.colorOf({ color });
+        container.querySelectorAll('.equipment-swatch').forEach(swatch => {
+            swatch.classList.toggle('is-selected', swatch.dataset.color === container.dataset.color);
+        });
+    }
+
+    // Show the chosen icon on an icon button ('' = the default of the type)
+    setEquipmentIconButton(button, iconKey, type) {
+        if (!button) return;
+        if (type !== undefined) button.dataset.type = type;
+        if (iconKey !== undefined) button.dataset.icon = iconKey || '';
+        const info = window.OLEquipment.iconOf({ icon: button.dataset.icon, type: button.dataset.type });
+        const glyph = button.querySelector('i');
+        if (glyph) glyph.className = 'fas ' + info.icon;
+        button.title = `Icon: ${info.label}${button.dataset.icon ? '' : ' (default)'} – click to change`;
+    }
+
+    // The menu of all icons, opened below an icon button
+    openEquipmentIconMenu(button) {
+        const wasOpen = this.equipmentIconMenu && this.equipmentIconMenu.button === button;
+        this.closeEquipmentIconMenu();
+        if (wasOpen) return;
+
+        const E = window.OLEquipment;
+        const menu = document.createElement('div');
+        menu.className = 'icon-menu';
+        menu.setAttribute('role', 'menu');
+        const option = (key, icon, label) => {
+            const b = document.createElement('button');
+            b.type = 'button';
+            b.className = 'icon-menu-option' + (key === (button.dataset.icon || '') ? ' is-selected' : '');
+            b.title = label;
+            b.setAttribute('aria-label', label);
+            b.setAttribute('role', 'menuitemradio');
+            b.innerHTML = `<i class="fas ${icon}" aria-hidden="true"></i>`;
+            b.addEventListener('click', (ev) => {
+                ev.stopPropagation();
+                this.setEquipmentIconButton(button, key);
+                this.closeEquipmentIconMenu();
+                button.focus({ preventScroll: true });
+            });
+            menu.appendChild(b);
+        };
+        option('', 'fa-undo', 'Default icon of the type');
+        E.ICONS.forEach(info => option(info.key, info.icon, info.label));
+
+        document.body.appendChild(menu);
+        const rect = button.getBoundingClientRect();
+        const width = menu.offsetWidth;
+        const left = Math.max(8, Math.min(rect.left, window.innerWidth - width - 8));
+        const below = rect.bottom + 6 + menu.offsetHeight <= window.innerHeight;
+        menu.style.left = `${Math.round(left)}px`;
+        menu.style.top = `${Math.round(below ? rect.bottom + 6 : Math.max(8, rect.top - menu.offsetHeight - 6))}px`;
+
+        const onOutside = (ev) => {
+            if (!menu.contains(ev.target) && !button.contains(ev.target)) this.closeEquipmentIconMenu();
+        };
+        const onKey = (ev) => {
+            if (ev.key === 'Escape') { this.closeEquipmentIconMenu(); button.focus({ preventScroll: true }); }
+        };
+        const onScroll = () => this.closeEquipmentIconMenu();
+        document.addEventListener('pointerdown', onOutside, true);
+        document.addEventListener('keydown', onKey);
+        window.addEventListener('scroll', onScroll, { passive: true });
+        this.equipmentIconMenu = { button, menu, onOutside, onKey, onScroll };
+        button.setAttribute('aria-expanded', 'true');
+    }
+
+    closeEquipmentIconMenu() {
+        const open = this.equipmentIconMenu;
+        if (!open) return;
+        open.menu.remove();
+        document.removeEventListener('pointerdown', open.onOutside, true);
+        document.removeEventListener('keydown', open.onKey);
+        window.removeEventListener('scroll', open.onScroll);
+        open.button.setAttribute('aria-expanded', 'false');
+        this.equipmentIconMenu = null;
+    }
+
+    // The quick settings block of one entry's edit form
+    equipmentQuickSettingsHtml(item) {
+        const E = window.OLEquipment;
+        const info = E.iconOf(item);
+        const iconKey = info.key === item.icon ? item.icon : '';
+        const alwaysEquipable = item.type === 'weapon' || item.type === 'armor';
+        return `
+                            <div class="equipment-quick-settings">
+                                <div class="form-group">
+                                    <label>Icon &amp; colour</label>
+                                    <div class="equipment-look">
+                                        <button type="button" class="icon-btn equipment-icon-btn" data-icon="${iconKey}" data-type="${window.OLCloud.escapeHtml(item.type)}" title="Choose an icon" aria-label="Choose an icon"><i class="fas ${info.icon}"></i></button>
+                                        <span class="equipment-swatches" data-color="${E.colorOf(item)}">${this.equipmentSwatchesHtml(E.colorOf(item))}</span>
+                                    </div>
+                                </div>
+                                <div class="form-group">
+                                    <label><input type="checkbox" class="equipment-equipable-input" ${E.isEquipable(item) ? 'checked' : ''} ${alwaysEquipable ? 'disabled' : ''}> Equipable</label>
+                                    <p class="field-help">Shows the Equip button in the list. Weapons and armor always are.</p>
+                                </div>
+                                <div class="form-group">
+                                    <label><input type="checkbox" class="equipment-expendable-input" ${E.isExpendable(item) ? 'checked' : ''}> Expendable</label>
+                                    <p class="field-help">Gets used up: shows + and − for the quantity in the list.</p>
+                                </div>
+                            </div>`;
+    }
+
+    // Read a quick settings block (add form or an edit form)
+    readEquipmentQuickSettings(container, type) {
+        const settings = { icon: '', color: 'plain', equipable: false, expendable: false };
+        if (!container) return type === 'item' ? { icon: '', color: 'plain', equipable: false } : { icon: '', color: 'plain' };
+        const iconButton = container.querySelector('.equipment-icon-btn');
+        const swatches = container.querySelector('.equipment-swatches');
+        const equipable = container.querySelector('#equipmentEquipable, .equipment-equipable-input');
+        const expendable = container.querySelector('#equipmentExpendable, .equipment-expendable-input');
+        settings.icon = iconButton ? (iconButton.dataset.icon || '') : '';
+        settings.color = window.OLEquipment.colorOf({ color: swatches ? swatches.dataset.color : '' });
+        settings.equipable = !!(equipable && equipable.checked);
+        settings.expendable = !!(expendable && expendable.checked);
+        // For a new entry only the stored fields are wanted
+        if (container.id === 'equipmentQuickSettings') {
+            const stored = { icon: settings.icon, color: settings.color };
+            if (type === 'item') stored.equipable = settings.equipable;
+            return stored;
+        }
+        return settings;
+    }
+
+    // Weapons and armor are always equipable: tick and lock the box for them
+    syncEquipmentQuickSettings(container, type) {
+        if (!container) return;
+        const equipable = container.querySelector('#equipmentEquipable, .equipment-equipable-input');
+        const always = type === 'weapon' || type === 'armor';
+        if (equipable) {
+            if (always) { equipable.checked = true; equipable.disabled = true; }
+            else if (equipable.disabled) { equipable.checked = false; equipable.disabled = false; }
+        }
+        this.setEquipmentIconButton(container.querySelector('.equipment-icon-btn'), undefined, type);
+    }
+
+    resetEquipmentQuickSettings() {
+        const container = document.getElementById('equipmentQuickSettings');
+        if (!container) return;
+        const type = document.getElementById('equipmentType') ? document.getElementById('equipmentType').value : 'item';
+        const equipable = document.getElementById('equipmentEquipable');
+        const expendable = document.getElementById('equipmentExpendable');
+        if (equipable) { equipable.checked = false; equipable.disabled = false; }
+        if (expendable) expendable.checked = false;
+        this.setEquipmentIconButton(container.querySelector('.equipment-icon-btn'), '', type);
+        this.setEquipmentSwatch(container.querySelector('.equipment-swatches'), 'plain');
+        this.syncEquipmentQuickSettings(container, type);
+    }
+
+    // -- dialogs ----------------------------------------------------------------
+
+    // Questions in the app's own style (dialogs.js); never the browser's
+    // confirm() or prompt(). Both return a promise.
+    confirmDialog(options) {
+        return window.OLDialogs.confirm(options);
+    }
+
+    promptDialog(options) {
+        return window.OLDialogs.prompt(options);
+    }
+
+    // === END EQUIPMENT LIST ===
+
+    // === EXTRA EQUIPMENT PROPERTIES ===
+    // Rule properties that have no mechanics of their own in the app: a
+    // checkbox and, for some, one line of detail. They are stored in
+    // item.universalProperties like the others, the detail in item[field].
+    // To add one: add a line here and its description to
+    // GAME_DATABASE.weaponProperties under `dbName` (or `label`).
+
+    extraEquipmentProperties() {
+        return [
+            { key: 'augmenting', label: 'Augmenting' },
+            { key: 'potent', label: 'Potent' },
+            { key: 'special', label: 'Special', field: 'specialProperty', detailLabel: 'Special property', placeholder: 'What the item does' },
+            { key: 'attributeModifier', label: 'Attribute bonus/penalty', dbName: 'Attribute Bonus/Penalty', field: 'attributeModifier', detailLabel: 'Attribute bonus/penalty', placeholder: 'e.g. Might +1' },
+            { key: 'intelligent', label: 'Intelligent' },
+            { key: 'unfailing', label: 'Unfailing' },
+            { key: 'slaying', label: 'Slaying', field: 'slayingType', detailLabel: 'Slaying: creature type', placeholder: 'e.g. undead' },
+        ];
+    }
+
+    // Id of the checkbox in the add form, e.g. weaponAttributeModifier
+    extraPropertyInputId(type, prop) {
+        return type + prop.key.charAt(0).toUpperCase() + prop.key.slice(1);
+    }
+
+    cleanPropertyDetail(value) {
+        return String(value || '').trim().slice(0, 200);
+    }
+
+    // "Slaying (undead)", "Potent", ...
+    extraPropertyText(prop, item) {
+        const detail = prop.field ? this.cleanPropertyDetail(item[prop.field]) : '';
+        return detail ? `${prop.label} (${detail})` : prop.label;
+    }
+
+    // Everything that makes two items differ in their universal properties
+    universalPropertySignature(item) {
+        const props = item.universalProperties || [];
+        const details = this.extraEquipmentProperties()
+            .filter(prop => prop.field && props.includes(prop.key))
+            .map(prop => [prop.key, this.cleanPropertyDetail(item[prop.field])]);
+        return JSON.stringify([props, details]);
+    }
+
+    // Add the checkboxes and detail fields to the three "add equipment" forms
+    // (item, weapon, armor). Safe to call more than once.
+    renderExtraPropertyInputs() {
+        ['item', 'weapon', 'armor'].forEach(type => {
+            const fields = document.getElementById(`${type}Fields`);
+            const grid = fields ? fields.querySelector('.universal-properties-grid') : null;
+            const areaInput = document.getElementById(`${type}AreaSizeInput`);
+            if (!grid || !areaInput) return;
+
+            this.extraEquipmentProperties().forEach(prop => {
+                const id = this.extraPropertyInputId(type, prop);
+                if (document.getElementById(id)) return;
+
+                const label = document.createElement('label');
+                label.className = 'universal-property';
+                const checkbox = document.createElement('input');
+                checkbox.type = 'checkbox';
+                checkbox.id = id;
+                label.append(checkbox, ' ' + prop.label);
+                grid.appendChild(label);
+                if (!prop.field) return;
+
+                const wrap = document.createElement('div');
+                wrap.className = 'property-input';
+                wrap.id = id + 'Input';
+                wrap.style.display = 'none';
+                const group = document.createElement('div');
+                group.className = 'form-group';
+                const detailLabel = document.createElement('label');
+                detailLabel.htmlFor = id + 'Detail';
+                detailLabel.textContent = prop.detailLabel;
+                const detail = document.createElement('input');
+                detail.type = 'text';
+                detail.id = id + 'Detail';
+                detail.maxLength = 200;
+                detail.placeholder = prop.placeholder;
+                group.append(detailLabel, detail);
+                wrap.appendChild(group);
+                areaInput.parentElement.appendChild(wrap);
+                checkbox.addEventListener('change', () => {
+                    wrap.style.display = checkbox.checked ? 'block' : 'none';
+                });
+            });
+        });
+    }
+
+    // The same properties in the edit form of one item
+    extraPropertyEditHtml(item) {
+        const esc = (v) => window.OLCloud.escapeHtml(v);
+        const has = (key) => !!(item.universalProperties && item.universalProperties.includes(key));
+        return this.extraEquipmentProperties().map(prop => `
+                                    <div class="universal-property">
+                                        <label><input type="checkbox" class="universal-property-checkbox" data-equipment-id="${esc(item.id)}" data-property="${prop.key}" ${has(prop.key) ? 'checked' : ''}> ${esc(prop.label)}</label>
+                                        ${prop.field ? `<input type="text" class="universal-property-input" data-equipment-id="${esc(item.id)}" data-property="${prop.key}" data-field="${prop.field}" value="${esc(item[prop.field] || '')}" maxlength="200" placeholder="${esc(prop.placeholder)}" aria-label="${esc(prop.detailLabel)}"${has(prop.key) ? '' : ' style="display: none"'}>` : ''}
+                                    </div>`).join('');
+    }
+
+    // === END EXTRA EQUIPMENT PROPERTIES ===
 
     // === CAMPAIGN NOTES (board lives in notes-board.js) ===
 
@@ -12057,8 +12555,9 @@ class CharacterSheetApp {
     }
 
     // Delete custom boon
-    deleteCustomBoon(boonId) {
-        if (confirm('Are you sure you want to delete this custom boon?')) {
+    async deleteCustomBoon(boonId) {
+        const boon = this.customBoons.find(b => b.id === boonId);
+        if (await this.confirmDialog({ title: 'Delete custom boon?', message: `"${boon ? boon.name : 'This boon'}" will be deleted.`, confirmLabel: 'Delete' })) {
             this.customBoons = this.customBoons.filter(b => b.id !== boonId);
             this.saveCustomBoons();
             this.populateCustomBoonsGrid();
@@ -12068,8 +12567,9 @@ class CharacterSheetApp {
     }
 
     // Delete custom bane
-    deleteCustomBane(baneId) {
-        if (confirm('Are you sure you want to delete this custom bane?')) {
+    async deleteCustomBane(baneId) {
+        const bane = this.customBanes.find(b => b.id === baneId);
+        if (await this.confirmDialog({ title: 'Delete custom bane?', message: `"${bane ? bane.name : 'This bane'}" will be deleted.`, confirmLabel: 'Delete' })) {
             this.customBanes = this.customBanes.filter(b => b.id !== baneId);
             this.saveCustomBanes();
             this.populateCustomBanesGrid();
@@ -13086,6 +13586,7 @@ class CharacterSheetApp {
         } else if (equipmentType === 'item') {
             if (itemFields) itemFields.style.display = 'block';
         }
+        this.syncEquipmentQuickSettings(document.getElementById('equipmentQuickSettings'), equipmentType);
     }
 
 
@@ -13094,6 +13595,8 @@ class CharacterSheetApp {
     setupUniversalPropertyListeners() {
         console.log('🔧 Setting up universal property listeners...');
         const equipmentTypes = ['item', 'weapon', 'armor'];
+        this.renderExtraPropertyInputs();
+        this.setupEquipmentList();
         
         equipmentTypes.forEach(type => {
             // Area property
@@ -13263,11 +13766,6 @@ class CharacterSheetApp {
             equipment.universalProperties.push('autonomous');
         }
         
-        // Consumable property
-        if (document.getElementById(`${type}Consumable`).checked) {
-            equipment.universalProperties.push('consumable');
-        }
-        
         // Cursed property
         if (document.getElementById(`${type}Cursed`).checked) {
             equipment.universalProperties.push('cursed');
@@ -13282,8 +13780,9 @@ class CharacterSheetApp {
             equipment.persistentPowerLevel = parseInt(document.getElementById(`${type}PersistentPowerLevel`).value) || 1;
         }
         
-        // Expendable property
-        if (document.getElementById(`${type}Expendable`).checked) {
+        // Expendable: one switch for every type, above the description
+        const expendable = document.getElementById('equipmentExpendable');
+        if (expendable && expendable.checked) {
             equipment.universalProperties.push('expendable');
         }
         
@@ -13304,6 +13803,17 @@ class CharacterSheetApp {
         if (document.getElementById(`${type}Sentient`).checked) {
             equipment.universalProperties.push('sentient');
         }
+
+        // Properties without their own inputs above (Augmenting, Potent, legendary ones, ...)
+        this.extraEquipmentProperties().forEach(prop => {
+            const checkbox = document.getElementById(this.extraPropertyInputId(type, prop));
+            if (!checkbox || !checkbox.checked) return;
+            equipment.universalProperties.push(prop.key);
+            if (prop.field) {
+                const detail = document.getElementById(this.extraPropertyInputId(type, prop) + 'Detail');
+                equipment[prop.field] = this.cleanPropertyDetail(detail ? detail.value : '');
+            }
+        });
     }
 
     // Clear universal properties for equipment type
@@ -13311,13 +13821,20 @@ class CharacterSheetApp {
         // Clear all universal property checkboxes
         document.getElementById(`${type}Area`).checked = false;
         document.getElementById(`${type}Autonomous`).checked = false;
-        document.getElementById(`${type}Consumable`).checked = false;
         document.getElementById(`${type}Cursed`).checked = false;
         document.getElementById(`${type}Persistent`).checked = false;
-        document.getElementById(`${type}Expendable`).checked = false;
         document.getElementById(`${type}Powerful`).checked = false;
         document.getElementById(`${type}Reliable`).checked = false;
         document.getElementById(`${type}Sentient`).checked = false;
+        this.extraEquipmentProperties().forEach(prop => {
+            const id = this.extraPropertyInputId(type, prop);
+            const checkbox = document.getElementById(id);
+            if (checkbox) checkbox.checked = false;
+            const detail = document.getElementById(id + 'Detail');
+            if (detail) detail.value = '';
+            const wrap = document.getElementById(id + 'Input');
+            if (wrap) wrap.style.display = 'none';
+        });
         
         // Clear property-specific inputs
         document.getElementById(`${type}AreaSize`).value = '';
@@ -14148,7 +14665,7 @@ class CharacterSheetApp {
         
         // Clear all property checkboxes
         const checkboxes = [
-            'weaponArea', 'weaponExpendable', 'weaponDefensive', 'weaponDeadly', 
+            'weaponArea', 'weaponDefensive', 'weaponDeadly', 
             'weaponDamageType', 'weaponBaneful', 'weaponDelayedReady', 'weaponForceful', 'weaponHeavy',
             'weaponPrecise', 'weaponReach', 'weaponSlow', 'weaponStationary', 'weaponSwift'
         ];
@@ -14276,14 +14793,23 @@ class CharacterSheetApp {
                     return `Cursed (${item.cursedBane || 'unknown'}, PL ${item.cursedPowerLevel || 1})`;
                 case 'persistent':
                     return `Persistent (${item.persistentBoon || 'unknown'}, PL ${item.persistentPowerLevel || 1})`;
-                default:
-                    return prop.charAt(0).toUpperCase() + prop.slice(1);
+                default: {
+                    const extra = this.extraEquipmentProperties().find(p => p.key === prop);
+                    return extra ? this.extraPropertyText(extra, item) : prop.charAt(0).toUpperCase() + prop.slice(1);
+                }
             }
         }).join(', ');
     }
 
     // Format individual universal property for display
     formatUniversalProperty(prop, item) {
+        const extra = this.extraEquipmentProperties().find(p => p.key === prop);
+        if (extra) {
+            // Free text is escaped; the popup gets the fixed property name only
+            const text = window.OLCloud.escapeHtml(this.extraPropertyText(extra, item));
+            return `<span class="clickable-property" onclick="window.app.showPropertyPopup('${extra.dbName || extra.label}', 'universal')" title="Click for description">${text}</span>`;
+        }
+
         let displayText = '';
         switch (prop) {
             case 'area':

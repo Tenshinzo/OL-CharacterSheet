@@ -9,10 +9,8 @@
 
 /* 1. Character overview ---------------------------------------------------- */
 
-.main-page,
-.options-list-page {
-    max-width: 78rem;
-}
+/* Every page is as wide as the character sheet (the app container sets the
+   limit); only the sign-in sheet is narrower (cloud.css). */
 
 .page-note {
     margin: var(--s3) 0 var(--s5);

@@ -608,8 +608,10 @@
         const id = target.getAttribute('data-id');
         const nowDisabled = target.getAttribute('data-disabled') === '1';
         const u = findUser(id);
-        if (!nowDisabled && !window.confirm('Disable ' + (u?.email || 'this user') + '?\n\nThey will be logged out everywhere and cannot log in until re-enabled.')) return;
-        updateUser(id, { disabled: !nowDisabled }, nowDisabled ? 'Account enabled' : 'Account disabled');
+        (async () => {
+          if (!nowDisabled && !(await window.OLDialogs.confirm({ title: 'Disable account?', message: (u?.email || 'This user') + ' will be logged out everywhere and cannot log in until re-enabled.', confirmLabel: 'Disable' }))) return;
+          updateUser(id, { disabled: !nowDisabled }, nowDisabled ? 'Account enabled' : 'Account disabled');
+        })();
         break;
       }
       case 'reset-password':
@@ -656,11 +658,13 @@
       const role = t.value;
       const u = findUser(id);
       if (!u || u.role === role) return;
-      if (role === 'admin' && !window.confirm('Make ' + (u.email || 'this user') + ' an administrator?\n\nAdmins can manage every user, invite and character.')) {
-        t.value = u.role;
-        return;
-      }
-      updateUser(id, { role }, 'Role changed to ' + role).then((ok) => { if (!ok) render(); });
+      (async () => {
+        if (role === 'admin' && !(await window.OLDialogs.confirm({ title: 'Make administrator?', message: (u.email || 'This user') + ' will become an administrator.\n\nAdmins can manage every user, invite and character.', confirmLabel: 'Make admin' }))) {
+          t.value = u.role;
+          return;
+        }
+        updateUser(id, { role }, 'Role changed to ' + role).then((ok) => { if (!ok) render(); });
+      })();
     }
   }
 
@@ -713,7 +717,7 @@
 
   async function deleteInvite(code) {
     if (!code) return;
-    if (!window.confirm('Delete invite ' + code + '? The link will stop working.')) return;
+    if (!(await window.OLDialogs.confirm({ title: 'Delete invite?', message: 'Invite ' + code + ' will be deleted. The link will stop working.', confirmLabel: 'Delete' }))) return;
     await withBusy(busyKey('deleteInvite', code), async () => {
       try {
         await OLCloud.admin.deleteInvite(code);
@@ -773,7 +777,7 @@
   async function resetPassword(id) {
     const u = findUser(id);
     if (!id) return;
-    if (!window.confirm('Send a password reset to ' + (u?.email || 'this user') + '?')) return;
+    if (!(await window.OLDialogs.confirm({ title: 'Send password reset?', message: 'A password reset will be sent to ' + (u?.email || 'this user') + '.', confirmLabel: 'Send', danger: false }))) return;
     await withBusy(busyKey('resetPassword', id), async () => {
       try {
         const res = await OLCloud.admin.resetPassword(id);
@@ -797,8 +801,8 @@
     if (!id || !u) return;
     const me = currentUser();
     if (me && me.id === id) { notify('You cannot delete yourself', 'error'); return; }
-    if (!window.confirm('Delete ' + u.email + '?\n\nThis permanently removes the account, all ' + (u.characterCount ?? 0) + ' character(s), their groups and data. This cannot be undone.')) return;
-    const typed = window.prompt('To confirm, type the user\'s email address:\n' + u.email);
+    if (!(await window.OLDialogs.confirm({ title: 'Delete user?', message: u.email + ' will be deleted.\n\nThis permanently removes the account, all ' + (u.characterCount ?? 0) + ' character(s), their groups and data. This cannot be undone.', confirmLabel: 'Continue' }))) return;
+    const typed = await window.OLDialogs.prompt({ title: 'Confirm deletion', message: 'To confirm, type the user\'s email address: ' + u.email, label: 'Email address', confirmLabel: 'Delete user', danger: true });
     if (typed === null) return;
     if (typed.trim().toLowerCase() !== String(u.email).trim().toLowerCase()) {
       notify('Email did not match – nothing was deleted', 'warning');
