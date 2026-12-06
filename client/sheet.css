@@ -584,7 +584,8 @@
     font-weight: 700;
 }
 
-.advantage-filter select {
+.advantage-filter select,
+.advantage-filter .cs {
     flex: 0 1 12rem;
 }
 
@@ -677,6 +678,13 @@
     margin-top: var(--s1);
 }
 
+/* Search field beside the "Inventory" heading. */
+.equipment-list-head > input[type="search"] {
+    flex: 0 1 16rem;
+    width: auto;
+    height: var(--control-h-sm);
+}
+
 .equipment-basic-info,
 .armor-properties-grid,
 .item-properties-grid {
@@ -763,6 +771,12 @@
 
 .feat-tier-edit select {
     width: auto;
+    max-width: 100%;
+}
+
+.feat-tier-edit .cs {
+    width: auto;
+    min-width: 8rem;
     max-width: 100%;
 }
 

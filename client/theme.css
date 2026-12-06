@@ -911,6 +911,26 @@ select option.is-taken {
     min-width: 0;
 }
 
+/* The widget takes the place of its select in a layout. */
+.add-item > .cs,
+.form-inline > .cs {
+    flex: 1 1 9rem;
+    width: auto;
+}
+
+.add-item > .cs.cs--select-narrow {
+    flex: 0 0 4.2rem;
+}
+
+.cs.is-invalid .cs-button {
+    border-color: var(--wax);
+    box-shadow: 0 0 0 2px rgba(138, 28, 43, 0.2);
+}
+
+.cs + .field-help {
+    margin-top: var(--s1);
+}
+
 .cs-button {
     display: flex;
     align-items: center;
@@ -1168,7 +1188,160 @@ select option.is-taken {
 .feat-item { --accent: var(--feat-color); }
 .perk-item { --accent: var(--perk-color); }
 .flaw-item { --accent: var(--flaw-color); }
-.equipment-item.equipped { --accent: var(--brass); }
+/* Equipment entries: the colour is chosen per entry (equipment.js COLORS);
+   an equipped entry stands out by its fill, not by its edge colour. */
+.equipment-item--plain { --accent: var(--rule); }
+.equipment-item--green { --accent: var(--verdigris); }
+.equipment-item--red { --accent: var(--wax); }
+.equipment-item--gold { --accent: var(--brass); }
+.equipment-item--purple { --accent: var(--plum); }
+.equipment-item--brown { --accent: var(--umber); }
+.equipment-item--blue { --accent: var(--iron); }
+
+.equipment-item.equipped {
+    background: var(--surface-strong);
+    border-left-width: 5px;
+    box-shadow: var(--shadow-sm);
+}
+
+/* Inventory row: grip to sort by, icon, text, quick buttons. */
+.equipment-grip {
+    flex: 0 0 auto;
+    align-self: stretch;
+    display: flex;
+    align-items: center;
+    margin: calc(-1 * var(--s2)) 0 calc(-1 * var(--s2)) calc(-1 * var(--s2));
+    padding: 0 var(--s1);
+    color: var(--ink-faint);
+    cursor: grab;
+    touch-action: none;
+    user-select: none;
+}
+
+.equipment-grip:hover {
+    color: var(--ink);
+}
+
+.equipment-list.is-filtered .equipment-grip {
+    visibility: hidden;
+}
+
+.equipment-icon {
+    flex: 0 0 auto;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    width: 2rem;
+    height: 2rem;
+    font-size: 1.05rem;
+    color: var(--vellum-light);
+    background: var(--accent);
+    border-radius: 50%;
+    box-shadow: inset 0 0 0 1px rgba(42, 33, 24, 0.25);
+}
+
+.equipment-item--plain .equipment-icon {
+    color: var(--ink-soft);
+    background: var(--shade);
+}
+
+.equipment-quantity {
+    font-weight: 400;
+    color: var(--ink-soft);
+}
+
+.equipment-item.is-empty .equipment-name,
+.equipment-item.is-empty .equipment-icon {
+    opacity: 0.55;
+}
+
+.equipment-stepper {
+    display: inline-flex;
+    align-items: center;
+    gap: var(--s1);
+}
+
+.equipment-stepper .icon-btn {
+    font-size: 0.75rem;
+}
+
+.equipment-stepper .icon-btn:hover:not(:disabled) {
+    color: var(--ink);
+    background: var(--surface-strong);
+    border-color: var(--ink-soft);
+}
+
+.equipment-stepper-value {
+    min-width: 1.6rem;
+    text-align: center;
+    font-weight: 700;
+    font-variant-numeric: lining-nums tabular-nums;
+}
+
+/* Sorting by drag and drop: the row being moved, and where it would land. */
+.equipment-list.is-sorting {
+    cursor: grabbing;
+    user-select: none;
+}
+
+.equipment-item.is-dragging {
+    opacity: 0.45;
+}
+
+.equipment-item.drop-before {
+    box-shadow: 0 -3px 0 0 var(--brass);
+}
+
+.equipment-item.drop-after {
+    box-shadow: 0 3px 0 0 var(--brass);
+}
+
+/* Icon, colour, "equipable" and "expendable" of an entry (add and edit form). */
+.equipment-quick-settings {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(13rem, 1fr));
+    gap: var(--s2) var(--s4);
+    margin: 0 0 var(--s3);
+    padding: var(--s3);
+    background: var(--shade);
+    border: 1px solid var(--rule-light);
+    border-radius: var(--radius);
+}
+
+.equipment-quick-settings .form-group,
+.equipment-quick-settings .field-help {
+    margin-bottom: 0;
+}
+
+.equipment-look {
+    display: flex;
+    align-items: center;
+    gap: var(--s3);
+}
+
+.equipment-icon-btn {
+    width: var(--control-h);
+    height: var(--control-h);
+    font-size: 1rem;
+    color: var(--ink);
+}
+
+.equipment-icon-btn:hover {
+    color: var(--ink);
+    background: var(--surface-strong);
+    border-color: var(--ink-soft);
+}
+
+.equipment-swatches {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+}
+
+.equipment-swatches .equipment-swatch {
+    width: 1.15rem;
+    height: 1.15rem;
+}
 .favorite-action-item { --accent: var(--iron); }
 
 /* Entries that open on click. */
@@ -1906,11 +2079,20 @@ select option.is-taken {
     z-index: 3;
 }
 
+.icon-menu {
+    position: fixed;
+    z-index: 1200;
+}
+
 .note-icon-menu {
     position: absolute;
     z-index: 2;
     top: 2.9rem;
     left: var(--s1);
+}
+
+.note-icon-menu,
+.icon-menu {
     display: grid;
     grid-template-columns: repeat(6, var(--control-h-sm));
     gap: 3px;
@@ -1921,7 +2103,8 @@ select option.is-taken {
     box-shadow: var(--shadow-lg);
 }
 
-.note-icon-option {
+.note-icon-option,
+.icon-menu-option {
     display: inline-flex;
     align-items: center;
     justify-content: center;
@@ -1937,14 +2120,17 @@ select option.is-taken {
 }
 
 .note-icon-option:hover,
-.note-icon-option:focus-visible {
+.note-icon-option:focus-visible,
+.icon-menu-option:hover,
+.icon-menu-option:focus-visible {
     outline: none;
     color: var(--ink);
     background: var(--surface-strong);
     border-color: var(--rule);
 }
 
-.note-icon-option.is-selected {
+.note-icon-option.is-selected,
+.icon-menu-option.is-selected {
     color: var(--wax-text);
     background: var(--wax);
     border-color: var(--wax-dark);
@@ -1995,7 +2181,8 @@ select option.is-taken {
     padding: var(--s1) 1.4rem var(--s1) var(--s2);
 }
 
-.note-swatch {
+.note-swatch,
+.equipment-swatch {
     width: 0.85rem;
     height: 0.85rem;
     padding: 0;
@@ -2007,11 +2194,14 @@ select option.is-taken {
 }
 
 .note-swatch:hover,
-.note-swatch.is-selected {
+.note-swatch.is-selected,
+.equipment-swatch:hover,
+.equipment-swatch.is-selected {
     opacity: 1;
 }
 
-.note-swatch.is-selected {
+.note-swatch.is-selected,
+.equipment-swatch.is-selected {
     box-shadow: 0 0 0 2px var(--vellum-light), 0 0 0 3px var(--ink-soft);
 }
 
