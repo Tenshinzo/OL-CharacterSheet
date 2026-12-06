@@ -12396,6 +12396,146 @@ class CharacterSheetApp {
 
     // === END EXTRA EQUIPMENT PROPERTIES ===
 
+    // === ATTRIBUTES OF AVAILABLE BOONS & BANES (logic in availability.js) ===
+    // An entry shows one chip per attribute the character can invoke it with
+    // (by its own score, or through an equipped weapon). The chosen chip
+    // decides which power levels the entry shows.
+
+    // Attribute options of an entry; empty for entries with fixed power
+    // levels (Boon Access, boons that come from equipment)
+    attributeOptionsOf(entry) {
+        if (!entry || entry.isBoonAccess || entry.isPersistent || entry.isReliable) return [];
+        return window.OLAvailability.attributeOptions(entry, attribute => this.getEffectiveAttributeScore(attribute));
+    }
+
+    attributeChoiceKey(entry, kind) {
+        return `${kind}:${entry.name}`;
+    }
+
+    // The chips of an entry; plain attribute text when it has no options
+    attributeChipsHtml(entry, kind) {
+        const esc = window.OLCloud.escapeHtml;
+        const options = this.attributeOptionsOf(entry);
+        if (!options.length) {
+            return `<span class="${kind}-attributes">(${(entry.attributes || []).map(esc).join(', ')})</span>`;
+        }
+        const chosen = window.OLAvailability.chosenOption(options, (this.attributeChoices || {})[this.attributeChoiceKey(entry, kind)]);
+        return `<span class="attribute-chips" role="group" aria-label="Attribute to invoke with">${options.map(option => {
+            const on = option === chosen;
+            const weapons = option.weapons.join(', ');
+            const title = weapons
+                ? `Invoke with ${option.attribute} through ${weapons}`
+                : `Invoke with ${option.attribute}`;
+            return `<button type="button" class="attribute-chip view-mode-btn${on ? ' is-selected' : ''}" data-attribute="${esc(option.attribute)}" aria-pressed="${on}" title="${esc(title)}">${esc(option.attribute)}${weapons ? ' <i class="fas fa-khanda" aria-hidden="true"></i>' : ''}</button>`;
+        }).join('')}</span>`;
+    }
+
+    powerLevelBadgesHtml(levels) {
+        if (!levels.length) return '<span class="power-level-badge">No PL</span>';
+        const max = Math.max(...levels);
+        return levels.map(level => `<span class="power-level-badge ${level === max ? 'active' : ''}">${level}</span>`).join('');
+    }
+
+    // Make the chips of an entry work and show the power levels of the chosen one
+    wireAttributeChips(element, entry, kind) {
+        const options = this.attributeOptionsOf(entry);
+        const chips = element.querySelectorAll('.attribute-chip');
+        const badges = element.querySelector('.power-levels');
+        if (!options.length || !chips.length || !badges) return;
+        const key = this.attributeChoiceKey(entry, kind);
+        const show = (attribute) => {
+            const option = window.OLAvailability.chosenOption(options, attribute);
+            chips.forEach(chip => {
+                const on = chip.dataset.attribute === option.attribute;
+                chip.classList.toggle('is-selected', on);
+                chip.setAttribute('aria-pressed', String(on));
+            });
+            badges.innerHTML = this.powerLevelBadgesHtml(option.levels);
+        };
+        chips.forEach(chip => {
+            chip.addEventListener('click', (ev) => {
+                // The entry itself opens and closes on click
+                ev.stopPropagation();
+                if (!this.attributeChoices) this.attributeChoices = {};
+                this.attributeChoices[key] = chip.dataset.attribute;
+                show(chip.dataset.attribute);
+            });
+        });
+        show((this.attributeChoices || {})[key]);
+    }
+
+    // === END ATTRIBUTES OF AVAILABLE BOONS & BANES ===
+
+    // === FAVORITE BOONS & BANES (logic in favorites.js) ===
+    // A heart on every available boon and bane; the marked ones stay at the
+    // top of their own list (boons and banes are not mixed).
+
+    // The entries of one list with the character's favorites first
+    favoritesFirst(entries, kind) {
+        if (!window.OLFavorites || !this.currentCharacter) return entries;
+        return window.OLFavorites.favoritesFirst(entries, this.currentCharacter[kind === 'boon' ? 'favoriteBoons' : 'favoriteBanes']);
+    }
+
+    // Mark the last favorite of a list, so a line can separate it from the rest
+    markLastFavorite(listEl) {
+        const favorites = listEl.querySelectorAll(':scope > .is-favorite');
+        if (favorites.length && favorites.length < listEl.children.length) favorites[favorites.length - 1].classList.add('is-last-favorite');
+    }
+
+    // Put the heart button into the header of a boon or bane entry
+    addFavoriteToggle(element, kind, name) {
+        const header = element.querySelector(kind === 'boon' ? '.boon-header' : '.bane-header');
+        if (!header || !window.OLFavorites || !this.currentCharacter) return element;
+        const field = kind === 'boon' ? 'favoriteBoons' : 'favoriteBanes';
+        const on = window.OLFavorites.isFavorite(this.currentCharacter[field], name);
+        const button = document.createElement('button');
+        button.type = 'button';
+        button.className = 'favorite-toggle view-mode-btn' + (on ? ' is-favorite' : '');
+        button.setAttribute('aria-pressed', String(on));
+        const label = on ? 'Remove from favorites' : 'Add to favorites (keeps it at the top of the list)';
+        button.title = label;
+        button.setAttribute('aria-label', `${label}: ${name}`);
+        button.innerHTML = `<i class="${on ? 'fas' : 'far'} fa-heart" aria-hidden="true"></i>`;
+        button.addEventListener('click', (ev) => {
+            // The entry itself opens and closes on click
+            ev.stopPropagation();
+            this.toggleFavoriteBoonBane(kind, name);
+        });
+        // The heart sits in the top right corner of the card
+        element.appendChild(button);
+        element.classList.add('has-favorite-toggle');
+        element.dataset.entryName = name;
+        if (on) element.classList.add('is-favorite');
+        return element;
+    }
+
+    toggleFavoriteBoonBane(kind, name) {
+        const character = this.currentCharacter;
+        if (!character || !window.OLFavorites) return;
+        const field = kind === 'boon' ? 'favoriteBoons' : 'favoriteBanes';
+        character[field] = window.OLFavorites.toggle(character[field], name);
+        // Favorites belong to the player: all forms of the character share them
+        this.getAllRelatedCharactersForSync(character).forEach(relatedChar => {
+            relatedChar[field] = character[field].slice();
+        });
+
+        // Rebuild that list; entries that were open stay open
+        const listEl = document.getElementById(kind === 'boon' ? 'availableBoonsList' : 'availableBanesList');
+        const open = listEl ? [...listEl.querySelectorAll(':scope > .expanded')].map(el => el.dataset.entryName) : [];
+        if (kind === 'boon') this.populateAvailableBoons(); else this.populateAvailableBanes();
+        if (listEl) {
+            [...listEl.children].forEach(el => {
+                if (!open.includes(el.dataset.entryName)) return;
+                const details = el.querySelector('.boon-details, .bane-details');
+                if (details) details.style.display = 'block';
+                el.classList.add('expanded');
+            });
+        }
+        this.saveCharacters();
+    }
+
+    // === END FAVORITE BOONS & BANES ===
+
     // === CAMPAIGN NOTES (board lives in notes-board.js) ===
 
     // Show the open character's notes on the board (mounts it on first use).
@@ -15126,16 +15266,17 @@ class CharacterSheetApp {
         
         boonsList.innerHTML = '';
         
-        // Sort available boons alphabetically by name
-        const sortedAvailableBoons = this.sortItemsAlphabetically(availableBoons);
+        // Alphabetically by name, with the favorites at the top
+        const sortedAvailableBoons = this.favoritesFirst(this.sortItemsAlphabetically(availableBoons), 'boon');
         
         sortedAvailableBoons.forEach(boon => {
             try {
-                boonsList.appendChild(this.createBoonElement(boon));
+                boonsList.appendChild(this.addFavoriteToggle(this.createBoonElement(boon), 'boon', boon.name));
             } catch (error) {
                 console.error('Skipping boon that could not be rendered:', boon && boon.name, error);
             }
         });
+        this.markLastFavorite(boonsList);
     }
 
     // Populate available banes
@@ -15154,16 +15295,17 @@ class CharacterSheetApp {
         
         banesList.innerHTML = '';
         
-        // Sort available banes alphabetically by name
-        const sortedAvailableBanes = this.sortItemsAlphabetically(availableBanes);
+        // Alphabetically by name, with the favorites at the top
+        const sortedAvailableBanes = this.favoritesFirst(this.sortItemsAlphabetically(availableBanes), 'bane');
         
         sortedAvailableBanes.forEach(bane => {
             try {
-                banesList.appendChild(this.createBaneElement(bane));
+                banesList.appendChild(this.addFavoriteToggle(this.createBaneElement(bane), 'bane', bane.name));
             } catch (error) {
                 console.error('Skipping bane that could not be rendered:', bane && bane.name, error);
             }
         });
+        this.markLastFavorite(banesList);
     }
 
     // Get available boons based on character attributes
@@ -15186,7 +15328,9 @@ class CharacterSheetApp {
             // Check if character has any of the required attributes at sufficient level
             const attributes = Array.isArray(boon.attributes) ? boon.attributes : [];
             const powerLevels = Array.isArray(boon.powerLevels) ? boon.powerLevels : [];
-            const hasRequiredAttribute = attributes.some(attributeName => {
+            // Every attribute is checked (not only up to the first match), so
+            // usableAttributes lists all that give access
+            const hasRequiredAttribute = attributes.filter(attributeName => {
                 const attributeScore = this.getEffectiveAttributeScore(attributeName);
                 
                 // Check if any power level is accessible (including equipment bonuses)
@@ -15199,7 +15343,7 @@ class CharacterSheetApp {
                 }
                 
                 return hasAccessiblePowerLevel;
-            });
+            }).length > 0;
             
             if (hasRequiredAttribute) {
                 // Add the usable attributes to the boon object
@@ -15277,7 +15421,9 @@ class CharacterSheetApp {
             // Check if character has any of the required attributes at sufficient level
             const attributes = Array.isArray(bane.attributes) ? bane.attributes : [];
             const powerLevels = Array.isArray(bane.powerLevels) ? bane.powerLevels : [];
-            const hasRequiredAttribute = attributes.some(attributeName => {
+            // Every attribute is checked (not only up to the first match), so
+            // usableAttributes lists all that give access
+            const hasRequiredAttribute = attributes.filter(attributeName => {
                 const attributeScore = this.getEffectiveAttributeScore(attributeName);
                 
                 // Check if any power level is accessible (including equipment bonuses)
@@ -15290,7 +15436,7 @@ class CharacterSheetApp {
                 }
                 
                 return hasAccessiblePowerLevel;
-            });
+            }).length > 0;
             
             if (hasRequiredAttribute) {
                 // Add the usable attributes to the bane object
@@ -15306,7 +15452,9 @@ class CharacterSheetApp {
         const weaponBanes = this.getWeaponBasedBanes();
         availableBanes.push(...weaponBanes);
         
-        return availableBanes;
+        // One entry per bane: a bane available by an attribute and again
+        // through a weapon is folded into one (see availability.js)
+        return window.OLAvailability.mergeByName(availableBanes);
     }
 
     // Get weapon-based banes from equipped weapons
@@ -15333,6 +15481,7 @@ class CharacterSheetApp {
                                 ...foundBane,
                                 id: `weapon_${item.id}_${baneName}_${Date.now()}_${Math.random().toString(36).substr(2, 9)}`,
                                 weaponSource: item.name,
+                                weaponAttributes: window.OLAvailability.weaponAttributes(item),
                                 isWeaponBased: true
                             };
                             
@@ -15992,7 +16141,7 @@ class CharacterSheetApp {
         boonElement.innerHTML = `
             <div class="boon-header">
                 <span class="boon-name">${boon.name}${featIndicators}</span>
-                <span class="boon-attributes">(${(boon.attributes || []).join(', ')})</span>
+                ${this.attributeChipsHtml(boon, 'boon')}
                 <div class="power-levels">
                     ${availablePowerLevels.length > 0 ? availablePowerLevels.map(level => 
                         `<span class="power-level-badge ${level === maxPowerLevel ? 'active' : ''}">${level}</span>`
@@ -16056,6 +16205,7 @@ class CharacterSheetApp {
             }
         });
         
+        this.wireAttributeChips(boonElement, boon, 'boon');
         return boonElement;
     }
 
@@ -16125,7 +16275,7 @@ class CharacterSheetApp {
         baneElement.innerHTML = `
             <div class="bane-header">
                 <span class="bane-name">${bane.name}${featIndicator}</span>
-                <span class="bane-attributes">(${(bane.attributes || []).join(', ')})</span>
+                ${this.attributeChipsHtml(bane, 'bane')}
                 <div class="power-levels">
                     ${availablePowerLevels.length > 0 ? availablePowerLevels.map(level => 
                         `<span class="power-level-badge ${level === maxPowerLevel ? 'active' : ''}">${level}</span>`
@@ -16189,6 +16339,7 @@ class CharacterSheetApp {
             }
         });
         
+        this.wireAttributeChips(baneElement, bane, 'bane');
         return baneElement;
     }
 
@@ -16220,6 +16371,10 @@ class CharacterSheetApp {
         
         const availableLevels = [];
         
+        // Through a weapon that lists the bane, its attacking attribute counts
+        // and one power level less is required
+        const weaponAttributes = (boonOrBane.weaponSources || []).flatMap(source => source.attributes || []);
+
         // Check each power level against the character's attribute scores
         boonOrBane.powerLevels.forEach(powerLevel => {
             // Check if character has any attribute at sufficient level for this power level
@@ -16227,7 +16382,7 @@ class CharacterSheetApp {
                 const attributeScore = this.getEffectiveAttributeScore(attributeName);
                 const isAccessible = attributeScore >= powerLevel;
                 return isAccessible;
-            });
+            }) || weaponAttributes.some(attributeName => this.getEffectiveAttributeScore(attributeName) >= powerLevel - 1);
             
             if (hasRequiredAttribute) {
                 availableLevels.push(powerLevel);
