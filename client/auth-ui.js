@@ -978,6 +978,7 @@
           '<a href="#/groups" class="user-menu-item" role="menuitem"><i class="fas fa-users"></i> Groups</a>' +
           (user.role === 'admin' ? '<a href="#/admin" class="user-menu-item" role="menuitem"><i class="fas fa-shield-alt"></i> Admin</a>' : '') +
           '<button type="button" class="user-menu-item" role="menuitem" data-menu-feedback><i class="fas fa-bug"></i> Bug report / feature request</button>' +
+          '<button type="button" class="user-menu-item" role="menuitem" data-menu-changelog><i class="fas fa-scroll"></i> Changelog</button>' +
           '<div class="user-menu-sync" aria-live="polite">' + syncStatusHtml() + '</div>' +
           '<button type="button" class="user-menu-item user-menu-signout" role="menuitem" data-menu-signout><i class="fas fa-sign-out-alt"></i> Sign out</button>' +
         '</div>' +
@@ -990,6 +991,11 @@
     if (feedback) feedback.addEventListener('click', () => {
       closeMenu();
       if (window.OLFeedbackUI) window.OLFeedbackUI.open('bug');
+    });
+    const changelog = host.querySelector('[data-menu-changelog]');
+    if (changelog) changelog.addEventListener('click', () => {
+      closeMenu();
+      if (window.OLChangelogUI) window.OLChangelogUI.open();
     });
     const signout = host.querySelector('[data-menu-signout]');
     if (signout) signout.addEventListener('click', () => {
