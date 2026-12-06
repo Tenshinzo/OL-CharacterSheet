@@ -1,0 +1,74 @@
+/**
+ * Changelog and app version.
+ *
+ * The newest release comes first; its `version` is the app version shown in
+ * the header (window.OL_APP_VERSION). changelog-ui.js renders this list.
+ *
+ * Every change that users can notice gets a line here in the same commit:
+ *   - `features`: new features and improvements
+ *   - `fixes`:    bug fixes
+ * Write for players, not developers: one short sentence per line, no file or
+ * function names. Purely internal work (refactoring, CI, deploy) is left out.
+ *
+ * Versions follow semver loosely: a release with new features raises the
+ * minor version (1.2.0 -> 1.3.0), one with only fixes the patch version
+ * (1.2.0 -> 1.2.1). Add to the topmost release while it has not been deployed
+ * to production; otherwise start a new one above it. `date` is YYYY-MM-DD.
+ */
+window.OL_CHANGELOG = [
+    {
+        version: '1.2.0',
+        date: '2026-12-06',
+        summary: 'A tidier character sheet and this changelog.',
+        features: [
+            'Changelog: the version button in the top bar (and the entry in the user menu) shows what changed in each version.',
+            'The character sheet uses one layout for editing and viewing: hit points, defenses and attributes stay in a fixed column beside the tabbed sections. On narrow screens the attributes move into a "Stats" tab.',
+            '"Initiative & Movement" moved into the Combat tab.',
+            'The sheet remembers the open tab when you switch between edit and view mode.',
+            'Equipment tags are always visible, and the edit form opens per item.',
+            'Several notifications stack instead of covering each other.',
+            'More readable text: body text, labels and inputs share one typeface, and buttons, fields and boxes look the same on every page.',
+        ],
+        fixes: [
+            'A character with both Haste and Slowed could not be opened.',
+        ],
+    },
+    {
+        version: '1.1.1',
+        date: '2026-12-06',
+        fixes: [
+            'The boon and bane lists no longer break when a custom boon or bane has incomplete data.',
+        ],
+    },
+    {
+        version: '1.1.0',
+        date: '2026-11-27',
+        summary: 'A new look.',
+        features: [
+            'New "vellum & ink" design for the whole app.',
+            'Edit mode uses the full page width on wide screens.',
+            'Updates arrive right away: after a new version is released, a reload is enough, without clearing the browser cache.',
+        ],
+        fixes: [
+            'View mode no longer overflows on wide screens.',
+            'Scrolling on the iPad is smoother.',
+            'View mode polish: sizes, spacing, hover effects and field styles.',
+        ],
+    },
+    {
+        version: '1.0.0',
+        date: '2026-10-10',
+        summary: 'Open Legend Online Character Sheet moves to the cloud.',
+        features: [
+            'Accounts and a database: your characters are stored on the server instead of in the browser, so they are available on every device and stay in sync live.',
+            'Sign in with email and password or with Discord (single sign-on), including email verification and password reset.',
+            'Registration is invite-only: you need an invite code to create an account.',
+            'Groups: a game master can see and edit the characters of their group.',
+            'Characters saved in the browser by the old version can be imported once after signing in.',
+            'Bug reports and feature requests can be sent straight from the user menu.',
+        ],
+        fixes: [],
+    },
+];
+
+window.OL_APP_VERSION = window.OL_CHANGELOG[0].version;

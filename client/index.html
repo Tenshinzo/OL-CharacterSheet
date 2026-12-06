@@ -28,7 +28,12 @@
         <div id="appHeader">
             <header class="app-header">
                 <h1><i class="fas fa-dice-d20"></i> Open Legend Online Character Sheet</h1>
-                <div class="header-controls" id="userMenu"></div>
+                <div class="header-controls">
+                    <button type="button" class="header-btn" id="changelogButton" title="Changelog" aria-label="Changelog">
+                        <i class="fas fa-scroll"></i><span class="header-btn-label"></span>
+                    </button>
+                    <div id="userMenu"></div>
+                </div>
             </header>
         </div>
 
@@ -1611,6 +1616,8 @@
     <script src="groups-ui.js"></script>
     <script src="admin-ui.js"></script>
     <script src="feedback-ui.js"></script>
+    <script src="changelog.js"></script>
+    <script src="changelog-ui.js"></script>
     <script src="script.js"></script>
 </body>
 </html>
