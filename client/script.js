@@ -116,7 +116,6 @@ class CharacterSheetApp {
         
             // Main page controls
             this.safeAddEventListener('createFirstCharBtn', 'click', () => this.createNewCharacter());
-            this.safeAddEventListener('optionsListBtn', 'click', () => this.navigate('#/options'));
             this.safeAddEventListener('groupsBtn', 'click', () => this.navigate('#/groups'));
         
             // Character sheet controls

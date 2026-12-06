@@ -17,7 +17,7 @@
  */
 window.OL_CHANGELOG = [
     {
-        version: '1.4.0',
+        version: '1.5.0',
         date: '2026-12-06',
         summary: 'A notes board for your campaign.',
         features: [
@@ -27,6 +27,15 @@ window.OL_CHANGELOG = [
             'Undo and redo on the board (Ctrl+Z / Ctrl+Y, or the buttons): a note deleted by mistake comes back with its text and its lines.',
             'The board can be moved and zoomed, and works in view mode and in edit mode.',
             'Notes are saved with the character, synced live across your devices and shared by all alternate forms. Your GM can see them like the rest of the sheet. They are not part of the export or the PDF.',
+        ],
+        fixes: [],
+    },
+    {
+        version: '1.4.0',
+        date: '2026-12-06',
+        features: [
+            'The list of all boons, banes, feats, perks and flaws now opens in its own tab, so you can keep it open next to your character.',
+            'The character sheet has a "List of Options" button that opens this list.',
         ],
         fixes: [],
     },
