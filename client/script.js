@@ -1492,6 +1492,266 @@ class CharacterSheetApp {
 
     // === END HIT POINTS ===
 
+    // === GM ATTACKS (CONFIRM DAMAGE) ===
+    // When the GM enters damage or an attack roll on a player's sheet, nothing
+    // is applied yet: the attack waits in `character.pendingAttacks`
+    // ({ id, damage, defenseType|null, defenseValue|null, attackRoll|null, by, at })
+    // until the player takes it or defends against it (issue #24). The player
+    // gets a dialog; the GM sees the open attacks in the Combat tab and can
+    // apply or withdraw them. Damage is shared by all forms, so a form family
+    // is checked as a whole.
+
+    isGmViewOfCurrent() {
+        return !!this.currentCharacter && this.getCharacterAccess(this.currentCharacter.id) === 'gm';
+    }
+
+    sendAttackToPlayer({ damage, defenseType = null, defenseValue = null, attackRoll = null }) {
+        const c = this.currentCharacter;
+        if (!c || damage <= 0) return;
+        if (!Array.isArray(c.pendingAttacks)) c.pendingAttacks = [];
+        c.pendingAttacks.push({
+            id: (window.OLCloud && window.OLCloud.newId) ? window.OLCloud.newId() : `${Date.now()}_atk`,
+            damage,
+            defenseType,
+            defenseValue,
+            attackRoll,
+            by: this.currentUser?.displayName || 'GM',
+            at: new Date().toISOString(),
+        });
+        this.renderPendingAttacks();
+        this.saveCharacters();
+        const against = defenseType ? ` against ${this.defenseLabel(defenseType)} ${defenseValue}` : '';
+        this.showNotification(`Sent to the player: ${damage} damage${against}. It is applied once they take it or defend.`, 'info');
+    }
+
+    defenseLabel(type) {
+        return { guard: 'Guard', toughness: 'Toughness', resolve: 'Resolve' }[type] || 'Guard';
+    }
+
+    currentDefenseValue(type) {
+        const el = document.getElementById(`${type}Value`);
+        return parseInt(el ? el.textContent : '', 10) || 0;
+    }
+
+    // Every open attack on the current character and its forms: [{ attack, holder }]
+    getPendingAttacks() {
+        const c = this.currentCharacter;
+        if (!c) return [];
+        const family = c.isCompanion ? [c] : (this.getFormFamily(c).length ? this.getFormFamily(c) : [c]);
+        const list = [];
+        family.forEach(holder => (holder.pendingAttacks || []).forEach(attack => list.push({ attack, holder })));
+        return list;
+    }
+
+    removePendingAttack(attackId) {
+        let holder = null;
+        this.getPendingAttacks().forEach(p => { if (p.attack.id === attackId) holder = p.holder; });
+        if (!holder) return false;
+        holder.pendingAttacks = holder.pendingAttacks.filter(a => a.id !== attackId);
+        if (!holder.pendingAttacks.length) delete holder.pendingAttacks;
+        return true;
+    }
+
+    // Takes damage on the current character; returns the message shown.
+    takeDamage(amount) {
+        const HP = window.OLHitPoints;
+        const wasDown = HP.isUnconscious(this.currentCharacter);
+        const result = HP.applyDamage(this.currentCharacter, amount);
+        this.commitHP(result.state);
+        if (wasDown) {
+            this.showNotification(`Already at 0 HP. This is a finishing blow: roll Fortitude against CR ${10 + amount} or die.`, 'warning');
+        } else if (result.state.currentHP <= 0) {
+            this.showNotification(`Took ${amount} damage. ${this.hpSummary(result.state)}. Unconscious!`, 'warning');
+        } else {
+            this.showNotification(`Took ${amount} damage. ${this.hpSummary(result.state)}.`, 'success');
+        }
+    }
+
+    // Resolve an attack: `defenseRoll` 0 or empty = take it as it is.
+    resolvePendingAttack(attackId, defenseType, defenseRoll) {
+        const entry = this.getPendingAttacks().find(p => p.attack.id === attackId);
+        if (!entry) return;
+        const a = entry.attack;
+        const type = a.defenseType || defenseType || 'guard';
+        const defense = a.defenseType ? a.defenseValue : this.currentDefenseValue(type);
+        const amount = window.OLHitPoints.defendedDamage({ damage: a.damage, defense, defenseRoll, attackRoll: a.attackRoll });
+        this.removePendingAttack(attackId);
+        if (amount > 0) {
+            this.takeDamage(amount);
+        } else {
+            this.autoSave();
+            this.showNotification(`You defended against the attack and take no damage.`, 'success');
+        }
+        this.syncPendingAttacksDisplay();
+    }
+
+    // GM: apply the damage without waiting for the player.
+    applyPendingAttackNow(attackId) {
+        const entry = this.getPendingAttacks().find(p => p.attack.id === attackId);
+        if (!entry) return;
+        this.removePendingAttack(attackId);
+        this.takeDamage(entry.attack.damage);
+        this.syncPendingAttacksDisplay();
+    }
+
+    withdrawPendingAttack(attackId) {
+        if (!this.removePendingAttack(attackId)) return;
+        this.saveCharacters();
+        this.showNotification('Attack withdrawn.', 'info');
+        this.syncPendingAttacksDisplay();
+    }
+
+    syncPendingAttacksDisplay() {
+        this.renderPendingAttacks();
+        this.checkPendingAttacks();
+    }
+
+    // The list of open attacks in the Combat tab (GM and player).
+    renderPendingAttacks() {
+        const box = document.getElementById('pendingAttacks');
+        if (!box) return;
+        const pending = this.getPendingAttacks();
+        if (!pending.length) {
+            box.hidden = true;
+            box.innerHTML = '';
+            return;
+        }
+        const esc = (v) => window.OLCloud.escapeHtml(v == null ? '' : String(v));
+        const gm = this.isGmViewOfCurrent();
+        box.hidden = false;
+        box.innerHTML = `
+            <h4 class="pending-attacks-title"><i class="fas fa-shield-alt"></i> ${gm ? 'Waiting for the player' : 'Incoming attacks'}</h4>
+            ${pending.map(({ attack: a }) => `
+                <div class="pending-attack">
+                    <span class="pending-attack-text"><strong>${a.damage} damage</strong>${a.defenseType ? ` against ${this.defenseLabel(a.defenseType)} ${esc(a.defenseValue)}` : ''}${a.attackRoll ? ` (attack roll ${esc(a.attackRoll)})` : ''}${gm ? '' : ` from ${esc(a.by)}`}</span>
+                    <span class="pending-attack-actions">
+                        ${gm ? `
+                        <button type="button" class="btn btn-small btn-danger" onclick="window.app.applyPendingAttackNow('${esc(a.id)}')">Apply now</button>
+                        <button type="button" class="btn btn-small btn-secondary" onclick="window.app.withdrawPendingAttack('${esc(a.id)}')">Withdraw</button>` : `
+                        <button type="button" class="btn btn-small btn-primary" onclick="window.app.openPendingAttackDialog('${esc(a.id)}')">Respond</button>`}
+                    </span>
+                </div>`).join('')}
+        `;
+    }
+
+    // Player: open the dialog for the first open attack (one at a time).
+    checkPendingAttacks() {
+        if (!this.currentCharacter || this.isGmViewOfCurrent() || this.pendingAttackDialogOpen) return;
+        const sheet = document.getElementById('characterSheetPage');
+        if (!sheet || sheet.style.display === 'none' || sheet.offsetParent === null) return;
+        const first = this.getPendingAttacks().find(p => !(this.postponedAttacks || new Set()).has(p.attack.id));
+        if (first) this.openPendingAttackDialog(first.attack.id);
+    }
+
+    openPendingAttackDialog(attackId) {
+        const entry = this.getPendingAttacks().find(p => p.attack.id === attackId);
+        if (!entry || this.pendingAttackDialogOpen) return;
+        const a = entry.attack;
+        const esc = (v) => window.OLCloud.escapeHtml(v == null ? '' : String(v));
+        this.pendingAttackDialogOpen = true;
+        this.postponedAttacks = this.postponedAttacks || new Set();
+        this.postponedAttacks.delete(attackId);
+
+        const modal = document.createElement('div');
+        modal.className = 'modal confirm-dialog defend-dialog';
+        modal.style.display = 'block';
+        modal.setAttribute('aria-modal', 'true');
+        modal.setAttribute('aria-labelledby', 'defendDialogTitle');
+        const typeSelect = a.defenseType ? '' : `
+            <div class="form-group">
+                <label for="defendDialogType">Defense it targets</label>
+                <select id="defendDialogType">
+                    ${['guard', 'toughness', 'resolve'].map(t => `<option value="${t}">${this.defenseLabel(t)}</option>`).join('')}
+                </select>
+            </div>`;
+        modal.innerHTML = `
+            <div class="modal-content">
+                <h2 id="defendDialogTitle">Incoming attack</h2>
+                <div class="confirm-dialog-body">
+                    <p class="defend-dialog-from">${esc(a.by)} attacks ${esc(this.currentCharacter.name)}${a.attackRoll ? ` with a roll of ${esc(a.attackRoll)}` : ''}.</p>
+                    <p class="defend-dialog-question" data-question></p>
+                    ${typeSelect}
+                    <div class="form-group">
+                        <label for="defendDialogRoll">Your defend roll (optional)</label>
+                        <input type="number" id="defendDialogRoll" min="0" max="999" placeholder="e.g., 21">
+                        <p class="field-help" data-preview></p>
+                    </div>
+                </div>
+                <div class="modal-actions">
+                    <button type="button" class="btn btn-secondary" data-later>Later</button>
+                    <button type="button" class="btn btn-primary" data-defend disabled>Defend</button>
+                    <button type="button" class="btn btn-danger" data-take></button>
+                </div>
+            </div>`;
+        document.body.appendChild(modal);
+
+        const q = (sel) => modal.querySelector(sel);
+        const select = q('#defendDialogType');
+        const rollInput = q('#defendDialogRoll');
+        const typeNow = () => a.defenseType || (select ? select.value : 'guard');
+        const defenseNow = () => (a.defenseType ? a.defenseValue : this.currentDefenseValue(typeNow()));
+        const update = () => {
+            const type = this.defenseLabel(typeNow());
+            const defense = defenseNow();
+            q('[data-question]').textContent = `You would take ${a.damage} damage based on your ${type} of ${defense}. Would you like to defend against it?`;
+            q('[data-take]').textContent = `Take ${a.damage} damage`;
+            const roll = window.OLHitPoints.toAmount(rollInput.value);
+            const preview = q('[data-preview]');
+            const defendBtn = q('[data-defend]');
+            if (!roll) {
+                preview.textContent = 'If you rolled a defend action, enter the result to recalculate the damage.';
+                defendBtn.disabled = true;
+                return;
+            }
+            const left = window.OLHitPoints.defendedDamage({ damage: a.damage, defense, defenseRoll: roll, attackRoll: a.attackRoll });
+            defendBtn.disabled = false;
+            preview.textContent = roll <= defense
+                ? `${roll} does not beat your ${type} of ${defense}: you would still take ${left} damage.`
+                : `With ${roll} you would take ${left} damage.`;
+            defendBtn.textContent = left > 0 ? `Defend: take ${left}` : 'Defend: no damage';
+        };
+        const close = (postpone) => {
+            if (postpone) this.postponedAttacks.add(attackId);
+            modal.remove();
+            this.pendingAttackDialogOpen = false;
+        };
+        rollInput.addEventListener('input', update);
+        if (select) select.addEventListener('change', update);
+        rollInput.addEventListener('keydown', (e) => {
+            if (e.key === 'Enter' && !q('[data-defend]').disabled) q('[data-defend]').click();
+        });
+        modal.addEventListener('keydown', (e) => { if (e.key === 'Escape') close(true); });
+        q('[data-later]').addEventListener('click', () => close(true));
+        q('[data-take]').addEventListener('click', () => {
+            close(false);
+            this.resolvePendingAttack(attackId, typeNow(), 0);
+        });
+        q('[data-defend]').addEventListener('click', () => {
+            const roll = window.OLHitPoints.toAmount(rollInput.value);
+            const type = typeNow();
+            close(false);
+            this.resolvePendingAttack(attackId, type, roll);
+        });
+        update();
+        setTimeout(() => rollInput.focus(), 0);
+    }
+
+    // A remote update brought new attacks for one of the player's characters
+    // that is not on screen: point them to it.
+    noticeNewPendingAttacks(character) {
+        if (!character || this.getCharacterAccess(character.id) === 'gm') return;
+        this.seenPendingAttacks = this.seenPendingAttacks || new Set();
+        const fresh = (character.pendingAttacks || []).filter(a => !this.seenPendingAttacks.has(a.id));
+        fresh.forEach(a => this.seenPendingAttacks.add(a.id));
+        if (!fresh.length) return;
+        const onScreen = this.currentCharacter && this.getPendingAttacks().some(p => p.holder === character);
+        if (!onScreen) {
+            this.showNotification(`${character.name || 'One of your characters'} is under attack. Open the sheet to take the damage or defend.`, 'warning');
+        }
+    }
+
+    // === END GM ATTACKS (CONFIRM DAMAGE) ===
+
     // Get all characters directly related to the given character (for UI switching)
     getRelatedCharacters(character) {
         const related = [];
@@ -2560,6 +2820,8 @@ class CharacterSheetApp {
         // Update alternate form switch buttons
         this.updateAlternateFormSwitch();
         this.updateCompanionSwitch();
+        this.renderPendingAttacks();
+        setTimeout(() => this.checkPendingAttacks(), 300);
         
         document.getElementById('characterSheetPage').classList.add('fade-in');
     }
@@ -4674,7 +4936,11 @@ class CharacterSheetApp {
         }
         
         const damage = window.OLHitPoints.attackDamage(attackRoll, defenseValue);
-        if (damage > 0) {
+        if (damage > 0 && this.isGmViewOfCurrent()) {
+            // On a player's sheet the player takes the hit or defends first
+            this.sendAttackToPlayer({ damage, defenseType, defenseValue, attackRoll });
+            if (damage >= 10) setTimeout(() => this.showHighDamagePopup(defenseType, damage), 500);
+        } else if (damage > 0) {
             // Hit: roll minus defense, at least 3 damage
             const result = window.OLHitPoints.applyDamage(this.currentCharacter, damage);
             this.commitHP(result.state);
@@ -4770,21 +5036,14 @@ class CharacterSheetApp {
 
         const amount = this.readHPAmount('damageInput', 'a damage amount');
         if (amount === null) return;
-
-        const HP = window.OLHitPoints;
-        const wasDown = HP.isUnconscious(this.currentCharacter);
-        const result = HP.applyDamage(this.currentCharacter, amount);
-        this.commitHP(result.state);
         document.getElementById('damageInput').value = '';
 
-        if (wasDown) {
-            // Damage to an unconscious character is a finishing blow
-            this.showNotification(`Already at 0 HP. This is a finishing blow: roll Fortitude against CR ${10 + amount} or die.`, 'warning');
-        } else if (result.state.currentHP <= 0) {
-            this.showNotification(`Took ${amount} damage. ${this.hpSummary(result.state)}. Unconscious!`, 'warning');
-        } else {
-            this.showNotification(`Took ${amount} damage. ${this.hpSummary(result.state)}.`, 'success');
+        // On a player's sheet the GM's damage waits for the player (GM ATTACKS block)
+        if (this.isGmViewOfCurrent()) {
+            this.sendAttackToPlayer({ damage: amount });
+            return;
         }
+        this.takeDamage(amount);
     }
 
     // Apply healing (never above the maximum, never heals lethal damage)
@@ -11121,6 +11380,7 @@ class CharacterSheetApp {
 
         // Campaign notes stay in the app: they are not exported
         delete cleanedCharacter.notesBoard;
+        delete cleanedCharacter.pendingAttacks;
         
         // Clean up feats - keep only essential data and user inputs
         if (cleanedCharacter.feats) {
@@ -11652,6 +11912,11 @@ class CharacterSheetApp {
         }
         if (this.isMainPageVisible() && !opts.silent) this.updateCharacterGrid();
         if (!existed && !opts.silent && this.isMainPageVisible()) this.updateCharacterGrid();
+        if (local.pendingAttacks || this.currentCharacter) {
+            this.noticeNewPendingAttacks(local);
+            this.renderPendingAttacks();
+            setTimeout(() => this.checkPendingAttacks(), 0);
+        }
     }
 
     isRelatedToCurrent(character) {
@@ -11735,6 +12000,7 @@ class CharacterSheetApp {
             safe(() => this.populatePerks());
             safe(() => this.populateFlaws());
             safe(() => this.populateFavoriteActions());
+            safe(() => this.renderPendingAttacks());
             safe(() => this.populateEquipment());
             safe(() => this.updateEquipmentViewMode && this.updateEquipmentViewMode());
             safe(() => this.populateAvailableBoonsAndBanes());
