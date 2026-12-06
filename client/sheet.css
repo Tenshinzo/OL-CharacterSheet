@@ -678,6 +678,13 @@
     margin-top: var(--s1);
 }
 
+/* Favorite boons and banes stay at the top of their list; a little room
+   sets them apart from the rest. */
+.boons-list > .is-last-favorite,
+.banes-list > .is-last-favorite {
+    margin-bottom: var(--s3);
+}
+
 /* Search field beside the "Inventory" heading. */
 .equipment-list-head > input[type="search"] {
     flex: 0 1 16rem;

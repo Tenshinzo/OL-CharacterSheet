@@ -1514,6 +1514,52 @@ select option.is-taken {
     text-transform: capitalize;
 }
 
+/* Chips of a boon or bane entry: one per attribute the character can
+   invoke it with. The chosen one decides the power levels shown. */
+.attribute-chips {
+    display: inline-flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: var(--s1);
+}
+
+.attribute-chip {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.25em;
+    padding: 0 0.4rem;
+    font-family: var(--font-body);
+    font-size: 0.68rem;
+    font-weight: 600;
+    letter-spacing: 0.05em;
+    line-height: 1.45;
+    text-transform: uppercase;
+    white-space: nowrap;
+    color: var(--ink-faint);
+    background: transparent;
+    border: 1px solid var(--rule-light);
+    border-radius: 1rem;
+    cursor: pointer;
+    transition: background-color 0.12s, border-color 0.12s, color 0.12s;
+}
+
+.attribute-chip:hover {
+    color: var(--ink);
+    border-color: var(--rule);
+}
+
+/* The chosen attribute: a little stronger, not loud. */
+.attribute-chip.is-selected {
+    color: var(--ink);
+    background: var(--surface-strong);
+    border-color: var(--ink-soft);
+}
+
+.attribute-chip > i {
+    font-size: 0.85em;
+    color: var(--brass-dark);
+}
+
 /* Entry body: revealed on click, or the edit form of an item. */
 .entry-body,
 .boon-details,
@@ -1807,6 +1853,46 @@ select option.is-taken {
 .changelog-kind--fixes,
 .changelog-list--fixes {
     --accent: var(--wax);
+}
+
+/* Heart in the top right corner of a boon or bane entry: outline while off,
+   wax red when a favourite. */
+.favorite-toggle {
+    position: absolute;
+    top: 3px;
+    right: 3px;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    width: 1.4rem;
+    height: 1.4rem;
+    padding: 0;
+    font-size: 0.78rem;
+    color: var(--ink-faint);
+    background: transparent;
+    border: 1px solid transparent;
+    border-radius: 50%;
+    cursor: pointer;
+    transition: color 0.12s, background-color 0.12s, transform 0.12s;
+}
+
+/* Keep the heading of the entry clear of the heart. */
+.has-favorite-toggle > .boon-header,
+.has-favorite-toggle > .bane-header {
+    padding-right: 1.5rem;
+}
+
+.favorite-toggle:hover {
+    color: var(--wax);
+    background: var(--surface-strong);
+}
+
+.favorite-toggle.is-favorite {
+    color: var(--wax);
+}
+
+.favorite-toggle:active {
+    transform: scale(0.9);
 }
 
 /* Notes board (notes-board.js): a pannable surface with note cards joined by

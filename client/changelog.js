@@ -17,6 +17,19 @@
  */
 window.OL_CHANGELOG = [
     {
+        version: '1.9.0',
+        date: '2026-12-06',
+        features: [
+            'Favorite boons and banes: click the heart on an available boon or bane, and it stays at the top of its list in the Boons & Banes tab.',
+            'Favorites are shared by all alternate forms of a character. A favorite that the current form cannot use comes back to the top once it is available again.',
+            'Available boons and banes show only the attributes you can invoke them with, as chips. Click a chip to see the power levels that attribute gives; the best one is chosen at first. A chip that counts because of an equipped weapon carries a small weapon symbol.',
+        ],
+        fixes: [
+            'A bane you can invoke by an attribute and also through an equipped weapon is listed once, not twice.',
+            'Weapon banes show the power levels the weapon gives access to (its attacking attribute counts, with one power level less required).',
+        ],
+    },
+    {
         version: '1.8.0',
         date: '2026-12-06',
         summary: 'A better inventory, and the party\'s equipment for the GM.',
