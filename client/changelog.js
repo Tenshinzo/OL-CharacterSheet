@@ -17,6 +17,15 @@
  */
 window.OL_CHANGELOG = [
     {
+        version: '1.13.0',
+        date: '2026-12-06',
+        features: [
+            'Base Actions explain more rules from the core book: your turn, initiative and surprise, challenge ratings, contested and group rolls, zero hit points and recovery, finishing blows, and climbing or swimming.',
+            'Base Actions add details on stacking advantage and disadvantage, ranged attacks in melee, opportunity attacks and sustaining boons.',
+        ],
+        fixes: [],
+    },
+    {
         version: '1.12.0',
         date: '2026-12-06',
         features: [

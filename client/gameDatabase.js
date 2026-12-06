@@ -2944,6 +2944,11 @@ const GAME_DATABASE = {
             description: "Special movement includes climbing, jumping, swimming, and other movement that is typically more restricted than just running across the battlefield."
         },
         {
+            baseActionName: "Climb or Swim",
+            actionDuration: "Movement Action",
+            description: "Climbing and swimming happen at half your speed. When the climb or the water is dangerous (a sheer wall, a storm, a strong current), the GM may call for a Might, Agility, or Fortitude roll to see whether you make progress or get into trouble."
+        },
+        {
             baseActionName: "Jump",
             actionDuration: "Movement Action",
             description: "Make a Might roll. You can move up to 10’ for free as a running start before jumping. If you do, you get advantage 1 for every 10' by which your speed exceeds 30'.<br><b>For a long jump</b>, you cover a number of feet equal to your roll.<br><b>For a high jump</b>, you cover a number of feet equal to your roll divided by 2."
@@ -2990,7 +2995,7 @@ const GAME_DATABASE = {
         {
             baseActionName: "Sustain a boon",
             actionDuration: "Minor Action",
-            description: "Many boons have a default duration of 'Sustain Persists', which means that every time a character uses the sustain a boon action, the boon remains in effect for 1 additional round. If you have a boon in effect and do not sustain it, the boon ends when your turn is over."
+            description: "Many boons have a default duration of 'Sustain Persists', which means that every time a character uses the sustain a boon action, the boon remains in effect for 1 additional round. If you have a boon in effect and do not sustain it, the boon ends when your turn is over.<br>Like every minor action, sustain can be used only once per round, so you can normally keep only one boon going at a time."
         },
         {
             baseActionName: "Perception Roll to Observe Surroundings",
@@ -3010,7 +3015,7 @@ const GAME_DATABASE = {
         {
             baseActionName: "Make an Opportunity attack with Melee Weapon",
             actionDuration: "Minor Action",
-            description: "You may attack an enemy that you see is voluntarily moving out of your melee range. This is a special minor action, as it usually happens during an enemy's turn."
+            description: "You may attack an enemy that you see is voluntarily moving out of your melee range. This is a special minor action, as it usually happens during an enemy's turn.<br>You can make only one opportunity attack per round, and you need a melee weapon or natural attack. Forced movement (being pushed, pulled, knocked back) does not provoke opportunity attacks."
         },
         {
             baseActionName: "Miscellaneous Actions Determined By DM",
@@ -3054,9 +3059,29 @@ const GAME_DATABASE = {
 
         // Detailed Explanations
         {
+            baseActionName: "Your Turn",
+            actionDuration: "Detailed Explanation",
+            description: "Combat is played in rounds of about six seconds, and every combatant gets one turn per round. On your turn you can take:<br><b>One major action</b>, which you may trade for a second move action,<br><b>one move action</b>, and<br><b>any number of minor actions</b>, but each kind of minor action only once.<br>Instead of all of these you can take <b>one focus action</b>. Interrupt actions happen on other characters' turns and cost your next major action. Free actions come from feats, perks or boons and don't count against these limits."
+        },
+        {
+            baseActionName: "Initiative and Surprise",
+            actionDuration: "Detailed Explanation",
+            description: "<b>Initiative.</b> At the start of combat everyone makes an Agility roll; the result is their initiative, and turns go from highest to lowest. Ties go to the higher Agility score, then are decided at random. A swift weapon gives advantage 2 on initiative, a slow weapon disadvantage 2.<br><b>Surprise.</b> If the GM decides you are surprised (often a contested Perception versus Agility roll), you act after everyone who isn't, you can't take interrupt actions until your first turn, and attacks against you get advantage 1 until then."
+        },
+        {
+            baseActionName: "Challenge Ratings",
+            actionDuration: "Detailed Explanation",
+            description: "When no defense or rule sets the number to beat, the GM picks a Challenge Rating (CR) by how hard the task is. Meeting or exceeding the CR is a success.<br><table><tr><th>Difficulty</th><th>CR</th></tr><tr><td>Everyday</td><td>10</td></tr><tr><td>Challenging</td><td>15</td></tr><tr><td>Heroic</td><td>20</td></tr><tr><td>Epic</td><td>25</td></tr><tr><td>Legendary</td><td>30</td></tr></table>A character succeeds about half the time against a CR of 10 + 2 × their attribute score (attribute 3: CR 16)."
+        },
+        {
+            baseActionName: "Contested and Group Rolls",
+            actionDuration: "Detailed Explanation",
+            description: "<b>Contested rolls.</b> When characters act against each other (sneaking past a guard, a tug of war, a battle of wills), each rolls an appropriate attribute and the highest result wins.<br><b>Group rolls.</b> When the whole group attempts one task together (sneaking through a camp, climbing a cliff), everyone who takes part rolls against the CR. The group succeeds if there are more successes than failures."
+        },
+        {
             baseActionName: "Advantage and Disadvantage",
             actionDuration: "Detailed Explanation",
-            description:"When you have advantage on an action, roll an extra number of attribute dice equal to your advantage level. Then, when adding your dice together, ignore the lowest X attribute dice, in which X is your advantage level.<br>Disadvantage works in a similar manner. When you have disadvantage, you still roll an extra number of attribute dice equal to your disadvantage value. However, instead of ignoring the lowest dice, you ignore the highest dice."
+            description:"When you have advantage on an action, roll an extra number of attribute dice equal to your advantage level. Then, when adding your dice together, ignore the lowest X attribute dice, in which X is your advantage level.<br>Disadvantage works in a similar manner. When you have disadvantage, you still roll an extra number of attribute dice equal to your disadvantage value. However, instead of ignoring the lowest dice, you ignore the highest dice.<br><b>Stacking.</b> Levels of advantage add up, as do levels of disadvantage. When you have both, they cancel out: advantage 3 and disadvantage 1 become advantage 2.<br><b>Before explosions only.</b> Advantage and disadvantage only change the dice you roll at first. Dice added by explosions are never dropped.<br><b>Without attribute dice.</b> With an attribute of 0, roll 2d20 and keep the higher (advantage) or the lower (disadvantage). This works only up to level 1.<br><b>Situational modifiers.</b> The GM usually gives no more than one level of advantage or disadvantage for the situation, such as attacking a flanked foe (advantage) or attacking while prone (disadvantage). Feats, boons and banes can give more."
         },
         {
             baseActionName: "Determine Attribute Versus Defense",
@@ -3066,7 +3091,7 @@ const GAME_DATABASE = {
         {
             baseActionName: "Choose Your Target",
             actionDuration: "Detailed Explanation",
-            description:"You must choose a target within range of the type of attack you are making:<br><b>Melee physical attacks</b> target foes that are within reach of you.<br><b>Ranged physical attacks</b> can target foes within the range of the weapon being used at no penalty. Attacks suffer disadvantage 1 per extra range increment beyond the first, to a maximum of disadvantage 2 at three times the weapon's range.<br><b>Non-physical attacks</b> have a range determined by the score of the attribute being used, as detailed in the Non-Physical Attack Range table. Unlike ranged weapons, these attacks cannot extend beyond their normal range.<br><table><tr><th>Attribute Score</th><th>Range</th></tr><tr><td>1-3</td><td>25 feet</td></tr><tr><td>4-6</td><td>50 feet</td></tr><tr><td>7-9</td><td>75 feet</td></tr></table>"
+            description:"You must choose a target within range of the type of attack you are making:<br><b>Melee physical attacks</b> target foes that are within reach of you.<br><b>Ranged physical attacks</b> can target foes within the range of the weapon being used at no penalty. Attacks suffer disadvantage 1 per extra range increment beyond the first, to a maximum of disadvantage 2 at three times the weapon's range.<br><b>Non-physical attacks</b> have a range determined by the score of the attribute being used, as detailed in the Non-Physical Attack Range table. Unlike ranged weapons, these attacks cannot extend beyond their normal range.<br><b>Ranged attacks in melee.</b> Making a ranged attack while an enemy has you within its melee reach gives disadvantage 1.<br><table><tr><th>Attribute Score</th><th>Range</th></tr><tr><td>1-3</td><td>25 feet</td></tr><tr><td>4-6</td><td>50 feet</td></tr><tr><td>7-9</td><td>75 feet</td></tr></table>"
         },
         {
             baseActionName: "Roll Your Attack",
@@ -3082,6 +3107,16 @@ const GAME_DATABASE = {
             baseActionName: "Multi-targeting",
             actionDuration: "Detailed Explanation",
             description:"By default, your attacks target a single foe. However, you may choose to target multiple individual foes or to target an area, provided that all of your targets fall within your attack’s range.<br>Targeting more than one foe causes disadvantage on your attack roll, as described below.<br><br><b>Melee Multi-targeting</b><br>You may target any number of foes that are within your reach. When targeting more than one foe, you suffer disadvantage equal to the number of foes targeted (2 targets = disadvantage 2, 3 targets = disadvantage 3, etc.)<br><b>Ranged Multi-targeting</b><br>You may target up to five foes that fall within a 25' square. When targeting more than one foe, you suffer disadvantage equal to the number of foes targeted, as with melee attacks.<br><br><b>Area Multi-targeting</b><br>Area attacks are only possible when you are using an extraordinary attribute, unless a specific weapon property or other rule allows you to make area attacks without an extraordinary attribute. You may choose from a variety of shapes when making an area attack, as described below. Friends and foes alike that fall within the targeted area will be subject to your attack.<br><b>Cube.</b> You target a cube with equal length, width, and height designated by you. The attack suffers disadvantage 1 per 5' length of the cube's sides, unless it's a single 5' cube, which does not incur disadvantage. For example, a 10' cube suffers disadvantage 2, a 15’ cube suffers disadvantage 3, and so on.<br><b>Line.</b>You target a line that is 5' wide, 10' long, and 10' high. You may create several lines as part of a single attack, as long as at least one corner of each line touches. For each line, the attack suffers disadvantage 1.<br><b>Cone.</b> You target a cone that extends from your space to a length you designate. At any given point, the cone is as wide as its distance from you. Your attack suffers disadvantage 1 per 5' of length of the cone, unless it's 5' long, which does not incur disadvantage."
+        },
+        {
+            baseActionName: "Zero Hit Points and Recovery",
+            actionDuration: "Detailed Explanation",
+            description: "A character reduced to 0 hit points falls unconscious; hit points never drop below 0.<br><b>After combat</b>, characters who are still conscious return to their maximum hit points after resting for at least 10 minutes. Unconscious characters wake up with full hit points after 2d4 hours. Lethal damage is not healed this way."
+        },
+        {
+            baseActionName: "Finishing Blows",
+            actionDuration: "Detailed Explanation",
+            description: "Attacks against an unconscious or otherwise helpless character ignore any bonuses that the target's attributes give to its defenses. If such an attack deals damage, the target makes a Fortitude roll against CR 10 + the damage dealt. On a failure, it dies."
         },
         {
             baseActionName: "Lethal Damage",
