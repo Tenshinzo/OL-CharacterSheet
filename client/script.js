@@ -5818,7 +5818,7 @@ class CharacterSheetApp {
         }
         
         const feat = {
-            id: Date.now().toString(),
+            id: this.generateFeatId(),
             name: selectedFeatName,
             tier: selectedTier,
             cost: cost,
@@ -5943,6 +5943,8 @@ class CharacterSheetApp {
         const featsList = document.getElementById('featsList');
         featsList.innerHTML = '';
         
+        this.ensureFeatIds(this.currentCharacter);
+        
         // Sort feats alphabetically by name
         const sortedFeats = this.sortItemsAlphabetically(this.currentCharacter.feats);
         
@@ -6038,12 +6040,44 @@ class CharacterSheetApp {
         });
     }
 
+    // New unique feat id (Date.now() alone repeats when feats are added in the same millisecond)
+    generateFeatId() {
+        if (window.crypto && typeof window.crypto.randomUUID === 'function') {
+            return 'feat_' + window.crypto.randomUUID();
+        }
+        return 'feat_' + Date.now().toString(36) + '_' + Math.random().toString(36).slice(2, 11);
+    }
+
+    // Give every feat a unique id. Imported characters and older saves can have feats
+    // without one (or with duplicates), which made tier changes and removal silently fail.
+    ensureFeatIds(character) {
+        if (!character || !Array.isArray(character.feats)) return false;
+        const seen = new Set();
+        let changed = false;
+        character.feats.forEach(feat => {
+            if (!feat || typeof feat !== 'object') return;
+            if (feat.id === undefined || feat.id === null || feat.id === '' || seen.has(String(feat.id))) {
+                feat.id = this.generateFeatId();
+                changed = true;
+            } else if (typeof feat.id !== 'string') {
+                feat.id = String(feat.id);
+                changed = true;
+            }
+            seen.add(feat.id);
+        });
+        return changed;
+    }
+
     // Change feat tier
     changeFeatTier(featId, newTier) {
         if (!this.currentCharacter) return;
         
         const feat = this.currentCharacter.feats.find(f => f.id === featId);
-        if (!feat) return;
+        if (!feat) {
+            this.showNotification('Could not change the tier of this feat. Please reload the character and try again.', 'error');
+            this.populateFeats();
+            return;
+        }
         
         const newTierInt = parseInt(newTier);
         if (isNaN(newTierInt) || newTierInt < 1) return;
@@ -6051,18 +6085,19 @@ class CharacterSheetApp {
         // Get feat data from database
         const databaseFeat = window.GAME_DATABASE.feats.find(f => f.name === feat.name);
         if (!databaseFeat) return;
+        if (databaseFeat.tiers && newTierInt > databaseFeat.tiers) return;
         
         // Calculate cost changes
         const oldCost = feat.cost || 0;
         const newCost = databaseFeat.cost * newTierInt;
         const costDifference = newCost - oldCost;
         
-        // Check if character has enough feat points
-        const availableFeatPoints = 6 + this.currentCharacter.experiencePoints;
+        // Check if character has enough feat points (respects alternate form and companion budgets)
+        const availableFeatPoints = this.getCharacterAvailableFeatPoints(this.currentCharacter);
         const usedFeatPoints = this.currentCharacter.usedFeatPoints || 0;
         const availablePoints = availableFeatPoints - usedFeatPoints;
         
-        if (costDifference > availablePoints) {
+        if (!this.currentCharacter.manualSettings && costDifference > availablePoints) {
             this.showNotification('Not enough feat points available for this tier.', 'error');
             // Reset the dropdown to the current tier
             const dropdown = document.getElementById(`feat-tier-${featId}`);
@@ -6078,6 +6113,11 @@ class CharacterSheetApp {
         
         // Update feat points
         this.currentCharacter.usedFeatPoints = usedFeatPoints + costDifference;
+        
+        // Keep the parent's own spending in step, as addFeat/removeFeat do
+        if (this.currentCharacter.companions && this.currentCharacter.companions.length > 0) {
+            this.currentCharacter.ownUsedFeatPoints = (this.currentCharacter.ownUsedFeatPoints || 0) + costDifference;
+        }
         
         // Update displays
         this.populateFeats();
@@ -6415,7 +6455,7 @@ class CharacterSheetApp {
     generateFeatTierOptions(databaseFeat, currentTier, currentCost) {
         if (!databaseFeat || !this.currentCharacter) return '';
         
-        const availableFeatPoints = 6 + this.currentCharacter.experiencePoints;
+        const availableFeatPoints = this.getCharacterAvailableFeatPoints(this.currentCharacter);
         const usedFeatPoints = this.currentCharacter.usedFeatPoints || 0;
         const currentFeatCost = currentCost || 0;
         const availablePoints = availableFeatPoints - usedFeatPoints + currentFeatCost;
@@ -10564,6 +10604,8 @@ class CharacterSheetApp {
     reconstructCharacterFromExport(character) {
         // Reconstruct feats with full data from database
         if (character.feats) {
+            // Exports drop feat ids; without one a feat cannot change tier or be removed
+            this.ensureFeatIds(character);
             character.feats = character.feats.map(feat => {
                 const databaseFeat = window.GAME_DATABASE.feats.find(dbFeat => 
                     dbFeat.name === feat.name && dbFeat.tier === feat.tier
@@ -10877,6 +10919,7 @@ class CharacterSheetApp {
         }
         if (character.usedFeatPoints === undefined) character.usedFeatPoints = 0;
         if (character.archetype === undefined) character.archetype = '';
+        this.ensureFeatIds(character);
         this.migrateLegacyFields(character);
         this.migrateAdvantageDisadvantageCounts(character);
     }
