@@ -144,6 +144,21 @@
         return Math.max(MIN_ATTACK_DAMAGE, roll - def);
     }
 
+    // Damage left after the target defends against an attack (defend action).
+    // A defend roll replaces the defense only when it is higher. With the
+    // attack roll known, the attack is simply re-checked against the new
+    // defense (a hit still deals at least 3). Without it (the GM entered a
+    // plain damage number), the damage drops by how far the roll beats the
+    // defense: damage - (defenseRoll - defense), never below 0.
+    function defendedDamage({ damage, defense, defenseRoll, attackRoll } = {}) {
+        const dmg = toAmount(damage);
+        const def = toAmount(defense);
+        const roll = toAmount(defenseRoll);
+        if (roll <= def) return dmg;
+        if (toAmount(attackRoll) > 0) return attackDamage(attackRoll, roll);
+        return Math.max(0, dmg - (roll - def));
+    }
+
     // State of the form a character changes into. `from` is the form it leaves,
     // `targetBaseMaxHP` the base maximum of the new form. A conscious character
     // keeps at least 1 HP; an unconscious one stays at 0.
@@ -199,6 +214,7 @@
         clearLethalDamage,
         lethalHealingPerDay,
         attackDamage,
+        defendedDamage,
         changeForm,
         isUnconscious,
         barSegments,

@@ -211,6 +211,7 @@
   const sync = (() => {
     const events = emitter();
     const pending = new Map(); // key -> { kind, payload }
+    const inFlight = new Set(); // character ids being written right now
     let timer = null;
     let flushing = false;
     let status = 'idle';
@@ -249,13 +250,21 @@
       if (flushing || pending.size === 0) return;
       flushing = true;
       clearTimeout(retryTimer);
+      retryTimer = null;
       const batch = new Map(pending);
       pending.clear();
       setStatus('saving');
+      const entries = [];
       try {
         const chars = [...batch.values()].filter((e) => e.kind === 'character').map((e) => e.payload);
-        if (chars.length === 1) await characters.put(chars[0]);
-        else if (chars.length > 1) await characters.batch(chars);
+        chars.forEach((c) => inFlight.add(c.id));
+        if (chars.length === 1) {
+          const res = await characters.put(chars[0]);
+          if (res && res.character) entries.push(res.character);
+        } else if (chars.length > 1) {
+          const res = await characters.batch(chars);
+          if (res && Array.isArray(res.characters)) entries.push(...res.characters);
+        }
         for (const e of batch.values()) {
           if (e.kind === 'delete') {
             try { await characters.remove(e.payload); } catch (err) { if (err.status !== 404) throw err; }
@@ -264,7 +273,7 @@
         }
         retryDelay = 1000;
         setStatus(pending.size ? 'saving' : 'saved');
-        events.emit('flushed', { count: batch.size });
+        events.emit('flushed', { count: batch.size, entries });
       } catch (err) {
         // Put everything back unless something newer superseded it.
         for (const [k, v] of batch) if (!pending.has(k)) pending.set(k, v);
@@ -273,7 +282,7 @@
           events.emit('unauthenticated', err);
         } else if (err.status === 0) {
           setStatus('offline', err);
-          retryTimer = setTimeout(flush, retryDelay);
+          retryTimer = setTimeout(() => { retryTimer = null; flush(); }, retryDelay);
           retryDelay = Math.min(30000, retryDelay * 2);
         } else if (err.status === 403 || err.status === 400 || err.status === 413) {
           // Permanent rejection: drop the offending items so we do not loop.
@@ -282,11 +291,12 @@
           events.emit('rejected', err);
         } else {
           setStatus('error', err);
-          retryTimer = setTimeout(flush, retryDelay);
+          retryTimer = setTimeout(() => { retryTimer = null; flush(); }, retryDelay);
           retryDelay = Math.min(30000, retryDelay * 2);
         }
       } finally {
         flushing = false;
+        inFlight.clear();
         if (pending.size && !retryTimer) schedule();
       }
     }
@@ -303,6 +313,8 @@
 
     return {
       queueCharacter, queueDelete, queueUserData, flush,
+      // True while a change of this character waits to be sent or is being sent.
+      isPending: (id) => pending.has('char:' + id) || inFlight.has(id),
       on: events.on,
       get status() { return status; },
       get pendingCount() { return pending.size; },

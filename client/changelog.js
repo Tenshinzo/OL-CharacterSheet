@@ -17,6 +17,18 @@
  */
 window.OL_CHANGELOG = [
     {
+        version: '1.14.0',
+        date: '2026-12-06',
+        features: [
+            'When your GM enters damage or an attack on your sheet, you decide: take the damage, or enter your defend roll and the damage is recalculated.',
+            'GMs see the attacks still waiting for the player in the Combat tab and can apply them right away or withdraw them.',
+            'The base action "Your Turn" lists the minor actions you can take.',
+        ],
+        fixes: [
+            'Clicking legend points + or - quickly no longer lags or jumps back to an earlier value.',
+        ],
+    },
+    {
         version: '1.13.0',
         date: '2026-12-06',
         features: [

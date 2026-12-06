@@ -328,3 +328,24 @@ describe('a fight from start to finish', () => {
     assert.deepEqual(s, fresh(22));
   });
 });
+
+test('defendedDamage: a defend roll only counts when it beats the defense', () => {
+    assert.equal(HP.defendedDamage({ damage: 12, defense: 15, defenseRoll: 0 }), 12);
+    assert.equal(HP.defendedDamage({ damage: 12, defense: 15, defenseRoll: 15 }), 12);
+    assert.equal(HP.defendedDamage({ damage: 12, defense: 15, defenseRoll: 10, attackRoll: 27 }), 12);
+});
+
+test('defendedDamage without the attack roll: damage - (roll - defense), not below 0', () => {
+    assert.equal(HP.defendedDamage({ damage: 12, defense: 15, defenseRoll: 20 }), 7);
+    assert.equal(HP.defendedDamage({ damage: 12, defense: 15, defenseRoll: 27 }), 0);
+    assert.equal(HP.defendedDamage({ damage: 12, defense: 15, defenseRoll: 40 }), 0);
+});
+
+test('defendedDamage with the attack roll: the attack is checked against the new defense', () => {
+    // attack 27 vs Guard 15 = 12 damage; defend 20 -> 7
+    assert.equal(HP.defendedDamage({ damage: 12, defense: 15, defenseRoll: 20, attackRoll: 27 }), 7);
+    // still a hit: at least 3
+    assert.equal(HP.defendedDamage({ damage: 12, defense: 15, defenseRoll: 26, attackRoll: 27 }), 3);
+    // defend roll above the attack: miss
+    assert.equal(HP.defendedDamage({ damage: 12, defense: 15, defenseRoll: 28, attackRoll: 27 }), 0);
+});

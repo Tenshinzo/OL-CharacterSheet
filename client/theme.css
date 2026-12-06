@@ -903,6 +903,37 @@ input[type="checkbox"] + label,
 .alert--success { --accent: var(--verdigris); }
 .alert--warning { --accent: var(--amber); }
 
+/* Attacks the GM entered that wait for the player (Combat tab). */
+.pending-attacks[hidden] {
+    display: none;
+}
+
+.pending-attacks-title {
+    margin: 0 0 var(--s2);
+}
+
+.pending-attack {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: space-between;
+    gap: var(--s2);
+    padding: var(--s1) 0;
+}
+
+.pending-attack + .pending-attack {
+    border-top: 1px dashed var(--rule-light);
+}
+
+.pending-attack-actions {
+    display: flex;
+    gap: var(--s2);
+}
+
+.defend-dialog .form-group {
+    margin-top: var(--s3);
+}
+
 /* Red requirement warning under a selection (e.g. a feat the character cannot take yet). */
 .feat-requirement-warning {
     color: var(--wax);
