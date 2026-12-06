@@ -25,6 +25,7 @@ window.OL_CHANGELOG = [
             '"Reset HP" is now "Rest (full HP)": ten minutes of rest return hit points to their maximum, lethal damage stays.',
             'The lethal damage box shows how much lethal damage heals per day of rest.',
             'Damage to a character at 0 hit points reminds you of the finishing blow roll.',
+            'Password fields on the sign-in, registration and password reset pages have an eye button that shows or hides what you typed.',
         ],
         fixes: [
             'Hit points stop at 0 and at the maximum. Healing after a heavy hit starts from 0 instead of first working off the excess damage.',
