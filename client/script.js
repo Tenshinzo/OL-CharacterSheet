@@ -896,6 +896,9 @@ class CharacterSheetApp {
 
             if (sectionName === 'baseActions') {
                 this.populateBaseActions();
+            } else if (sectionName === 'notes') {
+                // The board picks its view once it is visible
+                this.showNotesBoard();
             } else if (sectionName === 'effects') {
                 // Ensure the calculation is updated when the effects section is shown
                 setTimeout(() => {
@@ -2301,6 +2304,7 @@ class CharacterSheetApp {
         this.updateAttributeDisplays();
         this.updateAttributeDisplay(); // Update to show effective scores including equipment
         this.updateHPDisplay();
+        this.showNotesBoard();
         this.updateDefenseStats();
         this.updateFeatPointsDisplay();
         
@@ -10463,6 +10467,9 @@ class CharacterSheetApp {
     cleanCharacterForExport(character) {
         // Create a deep copy of the character to avoid modifying the original
         const cleanedCharacter = JSON.parse(JSON.stringify(character));
+
+        // Campaign notes stay in the app: they are not exported
+        delete cleanedCharacter.notesBoard;
         
         // Clean up feats - keep only essential data and user inputs
         if (cleanedCharacter.feats) {
@@ -11020,6 +11027,7 @@ class CharacterSheetApp {
             safe(() => this.updateAdvantageDisadvantageCalculation());
             safe(() => this.updateAlternateFormSwitch());
             safe(() => this.updateCompanionSwitch());
+            safe(() => this.showNotesBoard());
             safe(() => (c.manualSettings ? this.showManualInputs() : this.hideManualInputs && this.hideManualInputs()));
         } finally {
             this.cloud.applyingRemote = false;
@@ -11301,6 +11309,40 @@ class CharacterSheetApp {
         if (this.isMainPageVisible()) this.updateCharacterGrid();
         return clones.length;
     }
+
+    // === CAMPAIGN NOTES (board lives in notes-board.js) ===
+
+    // Show the open character's notes on the board (mounts it on first use).
+    // Also called for remote updates; the board keeps the focused field as is.
+    showNotesBoard() {
+        const host = document.getElementById('notesBoard');
+        if (!host || !window.OLNotesBoard || !this.currentCharacter) return;
+
+        if (!this.notesBoardUI) {
+            this.notesBoardUI = window.OLNotesBoard.mount(host, {
+                onChange: (board) => this.onNotesBoardChange(board),
+            });
+        }
+        this.notesBoardUI.setBoard(this.currentCharacter.notesBoard, this.currentCharacter.id);
+        this.notesBoardUI.refresh();
+    }
+
+    // The board changed: store it on the character and its other forms, then
+    // save. Typing and dragging fire often, so the save is debounced.
+    onNotesBoardChange(board) {
+        const character = this.currentCharacter;
+        if (!character) return;
+
+        character.notesBoard = board;
+        this.getAllRelatedCharactersForSync(character).forEach(relatedChar => {
+            relatedChar.notesBoard = JSON.parse(JSON.stringify(board));
+        });
+
+        clearTimeout(this.notesSaveTimer);
+        this.notesSaveTimer = setTimeout(() => this.saveCharacters(), 600);
+    }
+
+    // === END CAMPAIGN NOTES ===
 
     // === CUSTOM BOONS & BANES METHODS ===
 
