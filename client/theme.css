@@ -418,6 +418,26 @@ input[type="search"] {
     -webkit-appearance: none;
 }
 
+/* Search field: a text input with a magnifier inside on the left. */
+.search-field {
+    position: relative;
+    min-width: 0;
+}
+
+.search-field > i {
+    position: absolute;
+    top: 50%;
+    left: 0.65rem;
+    transform: translateY(-50%);
+    color: var(--ink-faint);
+    pointer-events: none;
+}
+
+.search-field > input {
+    width: 100%;
+    padding-left: 2rem;
+}
+
 /* Help text under a control. */
 :where(input, select, textarea) + .field-help {
     margin-top: var(--s1);
@@ -753,8 +773,9 @@ input[type="checkbox"] + label,
     margin-top: var(--s4);
 }
 
-/* Form switch: the other forms of a character as quiet links beside its name,
-   "Benni / Benjamin". Reads as part of the title, underlined so it is a link. */
+/* Form switch: the other forms and companions of a character as quiet links
+   beside its name, "Benni / Benjamin", with a paw before a companion and a
+   person before its trainer. Reads as part of the title, underlined so it is a link. */
 .form-switch {
     display: inline-flex;
     flex-wrap: wrap;
@@ -769,6 +790,11 @@ input[type="checkbox"] + label,
     color: var(--ink-faint);
     font-family: var(--font-body);
     font-weight: 400;
+}
+
+.form-switch-sep--icon {
+    font-size: 0.7em;
+    color: var(--brass);
 }
 
 .form-switch-link {

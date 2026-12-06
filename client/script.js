@@ -257,6 +257,9 @@ class CharacterSheetApp {
             // Attribute validation is now handled by the plus/minus buttons
             // No need for change event listeners on spans
         
+            // Search and filters on the list of options
+            this.setupOptionsFilter();
+
             // Feat selection changes
             const featSelect = document.getElementById('featSelect');
             if (featSelect) {
@@ -861,6 +864,7 @@ class CharacterSheetApp {
             // Populate custom boons and banes grids
             this.populateCustomBoonsGrid();
             this.populateCustomBanesGrid();
+            this.applyOptionsFilter();
         }, 100);
     }
 
@@ -1029,7 +1033,7 @@ class CharacterSheetApp {
             'isCompanion', 'parentCharacterId', 'companionTier', 'companionReferences', 'featPointsFromParent',
             'alternateForms', 'companions', 'allRelatedCharacters', 'rootPrimaryForSync',
             'maxAttributePoints', 'maxFeatPoints', 'availableAttributePoints', 'availableFeatPoints',
-            'featPointsSpentOnCompanions', 'ownUsedFeatPoints']) {
+            'featPointsSpentOnCompanions', 'ownUsedFeatPoints', 'companionFeatId']) {
             delete newChar[key];
         }
         newChar.feats = (newChar.feats || []).filter(f => f.name !== 'Alternate Form' && f.name !== 'Companion');
@@ -1568,33 +1572,38 @@ class CharacterSheetApp {
     // Get all characters in the tree for synchronization (using sync links)
     // Note: Companions are excluded from content synchronization as they should be independent
     getAllRelatedCharactersForSync(character) {
-        // Find the root primary character
-        let rootPrimary = character;
-        while (rootPrimary.isAlternateForm) {
-            rootPrimary = this.characters.find(char => char.id === rootPrimary.primaryCharacterId);
-            if (!rootPrimary) break;
+        // The forms of one character share their content (damage, boons, XP, ...):
+        // the primary and all its alternate forms. Companions are separate
+        // characters, but a companion's own alternate forms belong to it.
+        return this.getFormFamily(character).filter(char => char.id !== character.id);
+    }
+
+    // The primary of a character's forms (itself unless it is an alternate form)
+    getFormRoot(character) {
+        let root = character;
+        const seen = new Set();
+        while (root && root.isAlternateForm && !seen.has(root.id)) {
+            seen.add(root.id);
+            const primary = this.characters.find(char => char.id === root.primaryCharacterId);
+            if (!primary) break;
+            root = primary;
         }
-        
-        // If the current character is a companion, don't sync content to anyone
-        if (character.isCompanion) {
-            return [];
-        }
-        
-        if (!rootPrimary) return [];
-        
-        // Get all characters linked for synchronization, but exclude companions
-        const related = [];
-        if (rootPrimary.allRelatedCharacters) {
-            rootPrimary.allRelatedCharacters.forEach(link => {
-                const relatedChar = this.characters.find(char => char.id === link.characterId);
-                // Only sync to alternate forms, not to companions
-                if (relatedChar && relatedChar.id !== character.id && !relatedChar.isCompanion) {
-                    related.push(relatedChar);
+        return root;
+    }
+
+    // A primary and all its alternate forms (also forms of forms), primary first
+    getFormFamily(character) {
+        const root = this.getFormRoot(character);
+        if (!root) return [];
+        const family = [root];
+        for (let i = 0; i < family.length; i++) {
+            this.characters.forEach(char => {
+                if (char.isAlternateForm && char.primaryCharacterId === family[i].id && !family.includes(char)) {
+                    family.push(char);
                 }
             });
         }
-        
-        return related;
+        return family;
     }
 
     // Sync boons to all related characters
@@ -1742,17 +1751,10 @@ class CharacterSheetApp {
         } else if (character.isCompanion && character.maxFeatPoints !== undefined) {
             // Companion: use the stored maximum (calculated based on tier)
             // For Tier 3 companions, add available parent feat points
-            if (character.companionTier === 3) {
-                const parent = this.characters.find(char => char.id === character.parentCharacterId);
-                if (parent) {
-                    const parentBasePoints = 6 + parent.experiencePoints;
-                    const parentOwnUsedPoints = parent.ownUsedFeatPoints || 0;
-                    const parentAvailableForCompanion = parentBasePoints - parentOwnUsedPoints;
-                    const companionOwnPoints = character.maxFeatPoints;
-                    // Companion can use their own points + parent's available points (total - parent's own used)
-                    return companionOwnPoints + Math.max(0, parentAvailableForCompanion);
-                }
-                return character.maxFeatPoints;
+            if (this.getCompanionTier(character) === 3) {
+                // Own points plus what the trainer has not spent on its own feats
+                // or lent to its other companions
+                return character.maxFeatPoints + this.getTrainerFeatPointsForCompanion(character);
             } else {
                 return character.maxFeatPoints;
             }
@@ -1766,6 +1768,98 @@ class CharacterSheetApp {
     getCurrentCharacterAvailableFeatPoints() {
         if (!this.currentCharacter) return 0;
         return this.getCharacterAvailableFeatPoints(this.currentCharacter);
+    }
+
+    // Re-derive the stored feat point counters of a trainer and its Tier 3
+    // companions from their feats: the trainer's used points are its own feats
+    // plus what its companions borrow
+    syncCompanionFeatPointCounters(character) {
+        if (!character || character.manualSettings) return;
+        const trainer = character.isCompanion ? this.getCompanionTrainer(character) : character;
+        if (!trainer || trainer.manualSettings) return;
+        const companions = this.characters.filter(char => char.isCompanion && this.getCompanionTrainer(char) === trainer);
+        if (!companions.some(companion => this.getCompanionTier(companion) === 3)) return;
+
+        let lent = 0;
+        companions.forEach(companion => {
+            const borrowed = this.getCompanionBorrowedFeatPoints(companion);
+            companion.featPointsFromParent = borrowed;
+            lent += borrowed;
+        });
+        trainer.ownUsedFeatPoints = this.getOwnFeatCost(trainer);
+        trainer.usedFeatPoints = trainer.ownUsedFeatPoints + lent;
+    }
+
+    // Feat points a character has spent on its own feats, taken from the feats
+    // themselves (the stored counters can drift)
+    getOwnFeatCost(character) {
+        return (character && character.feats || []).reduce((sum, feat) => {
+            let cost = Number(feat.cost);
+            if (!Number.isFinite(cost)) {
+                const databaseFeat = window.GAME_DATABASE.feats.find(f => f.name === feat.name);
+                cost = databaseFeat ? databaseFeat.cost * (Number(feat.tier) || 1) : 0;
+            }
+            return sum + cost;
+        }, 0);
+    }
+
+    // The trainer of a companion: by its stored link, or else the character
+    // that lists it among its companions
+    getCompanionTrainer(companion) {
+        if (!companion || !companion.isCompanion) return null;
+        return this.characters.find(char => char.id === companion.parentCharacterId) ||
+            this.characters.find(char => (char.companions || []).some(ref => ref.characterId === companion.id)) ||
+            null;
+    }
+
+    // The trainer's Companion feat that belongs to this companion (the feat can be
+    // taken several times, once per companion): by the stored feat id, else by
+    // the companion's name in the feat, else the only Companion feat
+    getCompanionFeat(companion) {
+        const trainer = this.getCompanionTrainer(companion);
+        if (!trainer) return null;
+        const feats = (trainer.feats || []).filter(f => f.name === 'Companion');
+        if (feats.length === 0) return null;
+        const ref = (trainer.companions || []).find(r => r.characterId === companion.id);
+        const claimed = new Set(this.characters
+            .filter(c => c.isCompanion && c.id !== companion.id && c.companionFeatId)
+            .map(c => c.companionFeatId));
+        let feat = companion.companionFeatId && feats.find(f => f.id === companion.companionFeatId);
+        if (!feat) feat = feats.find(f => !claimed.has(f.id) && (f.customDetails === companion.name || (ref && f.customDetails === ref.name)));
+        if (!feat && feats.length === 1 && !claimed.has(feats[0].id)) feat = feats[0];
+        if (feat && feat.id && companion.companionFeatId !== feat.id) companion.companionFeatId = feat.id;
+        return feat || null;
+    }
+
+    // The tier of a companion follows the trainer's Companion feat; the stored
+    // companionTier is only a fallback (it can be out of date)
+    getCompanionTier(companion) {
+        const trainer = this.getCompanionTrainer(companion);
+        const feat = this.getCompanionFeat(companion);
+        const tier = Number(feat && feat.tier) || Number(companion && companion.companionTier) || 0;
+        if (companion && tier && companion.companionTier !== tier) {
+            companion.companionTier = tier;
+            if (trainer) this.recalculateCompanionMaxPoints(companion, trainer.level || (1 + Math.floor((trainer.experiencePoints || 0) / 3)));
+        }
+        return tier;
+    }
+
+    // Feat points a Tier 3 companion borrows from its trainer: what it spends beyond its own 3
+    getCompanionBorrowedFeatPoints(companion) {
+        if (!companion || this.getCompanionTier(companion) !== 3) return 0;
+        return Math.max(0, this.getOwnFeatCost(companion) - (companion.maxFeatPoints || 0));
+    }
+
+    // Feat points of the trainer a Tier 3 companion may still use: the trainer's
+    // total minus its own feats minus what its other companions borrow
+    getTrainerFeatPointsForCompanion(companion) {
+        const trainer = this.getCompanionTrainer(companion);
+        if (!trainer) return 0;
+        const trainerTotal = 6 + (trainer.experiencePoints || 0);
+        const lentToOthers = this.characters
+            .filter(char => char.isCompanion && char.id !== companion.id && this.getCompanionTrainer(char) === trainer)
+            .reduce((sum, other) => sum + this.getCompanionBorrowedFeatPoints(other), 0);
+        return Math.max(0, trainerTotal - this.getOwnFeatCost(trainer) - lentToOthers);
     }
 
     // Recalculate max points for alternate forms based on their parent's actual available points
@@ -1902,10 +1996,9 @@ class CharacterSheetApp {
         this.syncExperienceToCompanions();
         
         // Recalculate all alternate forms in the correct order (parents first, then children)
-        this.recalculateAllAlternateFormsInHierarchy();
-        
-        // Recalculate all companions
+        // Companions first: the alternate forms of a companion take their points from it
         this.recalculateAllCompanions();
+        this.recalculateAllAlternateFormsInHierarchy();
         
         if (relatedCharacters.length > 0) {
             this.saveCharacters();
@@ -1924,9 +2017,12 @@ class CharacterSheetApp {
         
         companions.forEach(companion => {
             if (this.currentCharacter.experiencePoints !== undefined) {
-                companion.experiencePoints = this.currentCharacter.experiencePoints;
-                // Update level for companion (affects companion point calculations)
-                companion.level = 1 + Math.floor(companion.experiencePoints / 3);
+                // The companion and its own alternate forms follow the trainer's XP
+                this.getFormFamily(companion).forEach(member => {
+                    member.experiencePoints = this.currentCharacter.experiencePoints;
+                    // Update level (affects companion point calculations)
+                    member.level = 1 + Math.floor(member.experiencePoints / 3);
+                });
             }
         });
         
@@ -1976,97 +2072,160 @@ class CharacterSheetApp {
 
     // Update alternate form switch buttons
     updateAlternateFormSwitch() {
-        // The forms are shown as links beside the name in the sheet header
-        // ("Benni / Benjamin"); the old "Alternate Forms" button section stays hidden.
+        // The old "Alternate Forms" button section stays hidden; the forms are
+        // shown as links beside the name (see updateSheetNameSwitch).
         const oldSection = document.getElementById('alternateFormSwitchSection');
-        if (oldSection) {
-            oldSection.style.setProperty('display', 'none', 'important');
+        if (oldSection) oldSection.style.setProperty('display', 'none', 'important');
+        this.updateSheetNameSwitch();
+    }
+
+    updateCompanionSwitch() {
+        // The old "Companions" button section stays hidden; companions and their
+        // trainer are shown as links beside the name (see updateSheetNameSwitch).
+        const oldSection = document.getElementById('companionSwitchSection');
+        if (oldSection) oldSection.style.setProperty('display', 'none', 'important');
+        this.updateSheetNameSwitch();
+    }
+
+    // === NAME SWITCH (FORMS & COMPANIONS BESIDE THE NAME) ===
+
+    // The characters to switch to from the sheet header, in display order:
+    // alternate forms ("Benni / Benjamin"), then the trainer of a companion
+    // (person icon) and the companions (paw icon).
+    getSheetNameSwitchEntries(character) {
+        // Groups are a character with its alternate forms; companions hang off the
+        // group of their trainer. Shown: the rest of the current group ("/"), then
+        // the trainer's group and further up (person icon), then every other
+        // companion group of the whole family (paw icon), each with its forms.
+        const entries = [];
+        const shown = new Set([character.id]);
+        const add = (char, kind) => {
+            if (!char || shown.has(char.id)) return;
+            shown.add(char.id);
+            entries.push({ char, kind });
+        };
+        const addGroup = (group, firstKind) => {
+            group.forEach((member, index) => add(member, index === 0 ? firstKind : 'form'));
+        };
+        const trainerGroupOf = group => {
+            const root = group[0];
+            const trainer = root && root.isCompanion ? this.getCompanionTrainer(root) : null;
+            return trainer ? this.getFormFamily(trainer) : null;
+        };
+        const companionGroupsOf = group => this.characters
+            .filter(char => char.isCompanion && group.includes(this.getCompanionTrainer(char)))
+            .map(companion => this.getFormFamily(companion));
+
+        const ownGroup = this.getFormFamily(character);
+        ownGroup.forEach(member => add(member, 'form'));
+
+        // Up the chain of trainers
+        let top = ownGroup;
+        const visited = new Set([ownGroup[0] && ownGroup[0].id]);
+        for (let group = trainerGroupOf(ownGroup); group && !visited.has(group[0].id); group = trainerGroupOf(group)) {
+            visited.add(group[0].id);
+            addGroup(group, 'trainer');
+            top = group;
         }
 
+        // Every companion group below the top trainer, depth first
+        const walk = (group, depth) => {
+            if (depth > 10) return;
+            companionGroupsOf(group).forEach(companionGroup => {
+                const isShownGroup = companionGroup.every(member => shown.has(member.id));
+                if (!isShownGroup) addGroup(companionGroup.filter(member => !shown.has(member.id)), 'companion');
+                walk(companionGroup, depth + 1);
+            });
+        };
+        walk(top, 0);
+        return entries;
+    }
+
+    // Keep the references a character keeps to its companions and alternate
+    // forms in step with those characters: names change when a character is
+    // renamed and a companion's tier follows the Companion feat. The links
+    // themselves always go by id, so this is only about what is shown.
+    syncLinkReferences(character) {
+        if (!character) return;
+        const owners = new Set([character]);
+        const trainer = character.isCompanion ? this.getCompanionTrainer(character) : null;
+        if (trainer) owners.add(trainer);
+        const primary = character.isAlternateForm ? this.characters.find(c => c.id === character.primaryCharacterId) : null;
+        if (primary) owners.add(primary);
+
+        owners.forEach(owner => {
+            const renameFeat = (featName, oldName, newName) => {
+                (owner.feats || []).forEach(feat => {
+                    if (feat.name === featName && feat.customDetails === oldName) feat.customDetails = newName;
+                });
+            };
+            (owner.companions || []).forEach(ref => {
+                const companion = this.characters.find(c => c.id === ref.characterId);
+                if (!companion) return;
+                if (!companion.parentCharacterId) companion.parentCharacterId = owner.id;
+                const tier = this.getCompanionTier(companion);
+                if (tier && ref.tier !== tier) ref.tier = tier;
+                if (companion.name && ref.name !== companion.name) {
+                    renameFeat('Companion', ref.name, companion.name);
+                    ref.name = companion.name;
+                }
+            });
+            (owner.alternateForms || []).forEach(ref => {
+                const form = this.characters.find(c => c.id === ref.characterId);
+                if (form && form.name && ref.name !== form.name) {
+                    renameFeat('Alternate Form', ref.name, form.name);
+                    ref.name = form.name;
+                }
+            });
+        });
+    }
+
+    // Render the switch links beside the name in the sheet header
+    updateSheetNameSwitch() {
         const nav = document.getElementById('sheetFormSwitch');
         if (!nav) return;
         nav.innerHTML = '';
         nav.style.display = 'none';
         if (!this.currentCharacter) return;
 
-        const hasAlternateFormFeat = this.currentCharacter.feats &&
-            this.currentCharacter.feats.some(feat => feat.name === 'Alternate Form');
-        const isAlternateForm = this.currentCharacter.isAlternateForm;
-        if (!hasAlternateFormFeat && !isAlternateForm) return;
+        this.syncLinkReferences(this.currentCharacter);
+        const entries = this.getSheetNameSwitchEntries(this.currentCharacter);
+        if (entries.length === 0) return;
 
-        // Primary form first, then the alternate forms in the order they were created
-        const relatedCharacters = this.getRelatedCharacters(this.currentCharacter)
-            .slice()
-            .sort((a, b) => (a.isAlternateForm ? 1 : 0) - (b.isAlternateForm ? 1 : 0));
-        if (relatedCharacters.length === 0) return;
+        const SEPARATORS = {
+            form: { text: '/' },
+            trainer: { icon: 'fa-user', label: 'Trainer' },
+            companion: { icon: 'fa-paw', label: 'Companion' }
+        };
 
-        relatedCharacters.forEach(relatedChar => {
+        entries.forEach(({ char, kind }) => {
             const sep = document.createElement('span');
             sep.className = 'form-switch-sep';
             sep.setAttribute('aria-hidden', 'true');
-            sep.textContent = '/';
+            const sepInfo = SEPARATORS[kind];
+            if (sepInfo.icon) {
+                sep.classList.add('form-switch-sep--icon');
+                const icon = document.createElement('i');
+                icon.className = 'fas ' + sepInfo.icon;
+                sep.appendChild(icon);
+            } else {
+                sep.textContent = sepInfo.text;
+            }
 
             const link = document.createElement('button');
             link.type = 'button';
             link.className = 'form-switch-link';
-            link.textContent = relatedChar.name || 'Unnamed form';
-            link.title = relatedChar.isAlternateForm
-                ? `Switch to the alternate form ${relatedChar.name}`
-                : `Switch back to ${relatedChar.name}`;
-            link.onclick = () => this.switchToCharacter(relatedChar.id);
+            link.textContent = char.name || (kind === 'companion' ? 'Unnamed companion' : 'Unnamed form');
+            link.title = kind === 'companion' ? `Switch to the companion ${char.name}`
+                : kind === 'trainer' ? `Switch back to the trainer ${char.name}`
+                : char.isAlternateForm ? `Switch to the alternate form ${char.name}`
+                : `Switch back to ${char.name}`;
+            link.onclick = () => this.switchToCharacter(char.id);
 
             nav.appendChild(sep);
             nav.appendChild(link);
         });
         nav.style.display = 'inline-flex';
-    }
-
-    // Update companion switch buttons
-    updateCompanionSwitch() {
-        const switchSection = document.getElementById('companionSwitchSection');
-        const switchButtons = document.getElementById('companionSwitchButtons');
-        
-        if (!switchSection || !switchButtons || !this.currentCharacter) {
-            if (switchSection) {
-                switchSection.style.setProperty('display', 'none', 'important');
-            }
-            return;
-        }
-        
-        // Clear buttons first
-        switchButtons.innerHTML = '';
-        
-        // Check if character has Companion feat or is a companion
-        const hasCompanionFeat = this.currentCharacter.feats && 
-            this.currentCharacter.feats.some(feat => feat.name === 'Companion');
-        const isCompanion = this.currentCharacter.isCompanion;
-        
-        // Get related characters (companions or parent)
-        const relatedCharacters = this.getCompanionRelatedCharacters(this.currentCharacter);
-        
-        // Show section if character has companions OR is a companion
-        if ((hasCompanionFeat || isCompanion) && relatedCharacters.length > 0) {
-            switchSection.style.setProperty('display', 'block', 'important');
-            
-            // Populate buttons for related characters
-            relatedCharacters.forEach(relatedChar => {
-                const button = document.createElement('button');
-                
-                if (relatedChar.isCompanion) {
-                    button.className = 'switch-button companion';
-                    button.innerHTML = `<i class="fas fa-paw"></i> Switch to ${relatedChar.name}`;
-                } else {
-                    button.className = 'switch-button parent';
-                    button.innerHTML = `<i class="fas fa-user"></i> Switch to ${relatedChar.name}`;
-                }
-                
-                button.onclick = () => this.switchToCharacter(relatedChar.id);
-                switchButtons.appendChild(button);
-            });
-        } else {
-            // Hide section if no companions
-            switchSection.style.setProperty('display', 'none', 'important');
-        }
     }
 
     // Get companion-related characters (parent and companions)
@@ -2412,6 +2571,157 @@ class CharacterSheetApp {
         return maxAttribute;
     }
 
+    // === OPTIONS LIST SEARCH & FILTER ===
+
+    // Wire the search field, the attribute filter and the power level filter
+    setupOptionsFilter() {
+        const search = document.getElementById('optionsSearch');
+        const attribute = document.getElementById('optionsAttributeFilter');
+        const power = document.getElementById('optionsPowerFilter');
+        const reset = document.getElementById('optionsFilterReset');
+        if (!search || !attribute || !power) return;
+
+        if (window.OLCustomSelect) {
+            [attribute, power].forEach(select => window.OLCustomSelect.enhance(select));
+        }
+        const syncSelects = () => {
+            if (window.OLCustomSelect) [attribute, power].forEach(select => window.OLCustomSelect.sync(select));
+        };
+
+        let timer = null;
+        search.addEventListener('input', () => {
+            clearTimeout(timer);
+            timer = setTimeout(() => this.applyOptionsFilter(), 120);
+        });
+        attribute.addEventListener('change', () => {
+            // The power level only means something for a chosen attribute
+            power.disabled = !attribute.value;
+            if (!attribute.value) power.value = '';
+            syncSelects();
+            this.applyOptionsFilter();
+        });
+        power.addEventListener('change', () => this.applyOptionsFilter());
+        if (reset) {
+            reset.addEventListener('click', () => {
+                search.value = '';
+                attribute.value = '';
+                power.value = '';
+                power.disabled = true;
+                syncSelects();
+                this.applyOptionsFilter();
+                search.focus();
+            });
+        }
+    }
+
+    // The current search words, attribute and power level
+    getOptionsFilter() {
+        const search = document.getElementById('optionsSearch');
+        const attribute = document.getElementById('optionsAttributeFilter');
+        const power = document.getElementById('optionsPowerFilter');
+        const words = (search ? search.value : '').toLowerCase().split(/\s+/).filter(Boolean);
+        return {
+            words,
+            attribute: attribute ? attribute.value : '',
+            powerLevel: power && attribute && attribute.value ? parseInt(power.value, 10) || 0 : 0
+        };
+    }
+
+    // All text of an option (name, descriptions, effects, requirements) in lower case, without HTML
+    getOptionSearchText(option) {
+        if (option._olText) return option._olText;
+        const parts = [];
+        const collect = (value, key) => {
+            if (key === 'id' || value == null) return;
+            if (typeof value === 'string' || typeof value === 'number') parts.push(String(value));
+            else if (Array.isArray(value)) value.forEach(v => collect(v));
+            else if (typeof value === 'object') Object.entries(value).forEach(([k, v]) => { parts.push(k); collect(v, k); });
+        };
+        collect(option._olOption.item);
+        option._olText = parts.join(' ').replace(/<[^>]*>/g, ' ').toLowerCase();
+        return option._olText;
+    }
+
+    // Does an option use the attribute (boons/banes) or require it (feats), at the power level if one is set?
+    optionMatchesAttribute(type, item, attribute, powerLevel) {
+        const has = list => Array.isArray(list) && list.some(a => String(a).toLowerCase() === attribute);
+        if (type === 'boon' || type === 'bane') {
+            if (!has(item.attributes)) return false;
+            return !powerLevel || (item.powerLevels || []).some(level => level <= powerLevel);
+        }
+        if (type === 'feat') {
+            return Object.values(item.prerequisites || {}).some(prereq =>
+                has(prereq.attributes) && (!powerLevel || (prereq.powerLevel || 0) <= powerLevel));
+        }
+        return false; // perks and flaws have no attributes
+    }
+
+    // Show only the options that match the search and filters; open the categories with matches
+    applyOptionsFilter() {
+        const page = document.getElementById('optionsListPage');
+        if (!page) return;
+        const { words, attribute, powerLevel } = this.getOptionsFilter();
+        const active = words.length > 0 || !!attribute;
+        let total = 0;
+
+        page.querySelectorAll('.option-category').forEach(category => {
+            const header = category.querySelector('.category-header');
+            const content = category.querySelector('.category-content');
+            if (!header || !content) return;
+
+            // Remember which categories were open, to restore them when the filter is cleared
+            if (active && !this.optionsFilterActive) content.dataset.openBeforeFilter = content.style.display !== 'none' ? '1' : '';
+
+            let matches = 0;
+            category.querySelectorAll('.option-item, .custom-entry-card').forEach(option => {
+                if (!option._olOption) return;
+                const { type, item } = option._olOption;
+                const text = this.getOptionSearchText(option);
+                const show = !active || (
+                    words.every(word => text.includes(word)) &&
+                    (!attribute || this.optionMatchesAttribute(type, item, attribute, powerLevel)));
+                option.classList.toggle('is-filtered-out', !show);
+                if (show) matches++;
+            });
+            total += matches;
+
+            let count = header.querySelector('.category-count');
+            if (!count) {
+                count = document.createElement('span');
+                count.className = 'tag category-count';
+                (header.querySelector('h3') || header).appendChild(count);
+            }
+            count.textContent = active ? String(matches) : '';
+            count.style.display = active ? '' : 'none';
+
+            if (active) {
+                category.classList.toggle('is-filtered-out', matches === 0);
+                if (matches > 0) {
+                    content.style.display = 'block';
+                    header.classList.add('expanded');
+                }
+            } else {
+                category.classList.remove('is-filtered-out');
+                if (this.optionsFilterActive) {
+                    const open = content.dataset.openBeforeFilter === '1';
+                    content.style.display = open ? 'block' : 'none';
+                    header.classList.toggle('expanded', open);
+                }
+            }
+        });
+
+        this.optionsFilterActive = active;
+        const summary = document.getElementById('optionsFilterSummary');
+        if (summary) {
+            summary.style.display = active ? 'block' : 'none';
+            summary.textContent = total === 0
+                ? 'No options match your search.'
+                : `${total} ${total === 1 ? 'option matches' : 'options match'} your search.`;
+        }
+        const reset = document.getElementById('optionsFilterReset');
+        if (reset) reset.style.display = active ? '' : 'none';
+    }
+
     // Toggle category expansion for Options List page
     toggleCategoryList(categoryName) {
         const content = document.getElementById(`${categoryName}Content`);
@@ -2587,6 +2897,7 @@ class CharacterSheetApp {
     createBoonOptionElementList(boon) {
         const div = document.createElement('div');
         div.className = 'option-item boon-item';
+        div._olOption = { type: 'boon', item: boon };
         div.onclick = () => this.toggleOptionDetailsList(div, 'boon');
         
         const attributes = boon.attributes.map(attr => attr.charAt(0).toUpperCase() + attr.slice(1)).join(', ');
@@ -2638,6 +2949,7 @@ class CharacterSheetApp {
     createBaneOptionElementList(bane) {
         const div = document.createElement('div');
         div.className = 'option-item bane-item';
+        div._olOption = { type: 'bane', item: bane };
         div.onclick = () => this.toggleOptionDetailsList(div, 'bane');
         
         const attributes = bane.attributes.map(attr => attr.charAt(0).toUpperCase() + attr.slice(1)).join(', ');
@@ -2693,6 +3005,7 @@ class CharacterSheetApp {
     createFeatOptionElementList(feat) {
         const div = document.createElement('div');
         div.className = 'option-item feat-item';
+        div._olOption = { type: 'feat', item: feat };
         div.onclick = () => this.toggleOptionDetailsList(div, 'feat');
         
         div.innerHTML = `
@@ -2778,6 +3091,7 @@ class CharacterSheetApp {
     createPerkOptionElementList(perk) {
         const div = document.createElement('div');
         div.className = 'option-item perk-item';
+        div._olOption = { type: 'perk', item: perk };
         div.onclick = () => this.toggleOptionDetailsList(div, 'perk');
         
         div.innerHTML = `
@@ -2798,6 +3112,7 @@ class CharacterSheetApp {
     createFlawOptionElementList(flaw) {
         const div = document.createElement('div');
         div.className = 'option-item flaw-item';
+        div._olOption = { type: 'flaw', item: flaw };
         div.onclick = () => this.toggleOptionDetailsList(div, 'flaw');
         
         div.innerHTML = `
@@ -5660,16 +5975,15 @@ class CharacterSheetApp {
         // Skip feat point validation if in manual mode
         if (!this.currentCharacter.manualSettings) {
             // Additional validation for Tier 3 companions to prevent borrowing more than parent has available
-            if (this.currentCharacter.isCompanion && this.currentCharacter.companionTier === 3) {
+            if (this.currentCharacter.isCompanion && this.getCompanionTier(this.currentCharacter) === 3) {
                 const companionOwnPoints = this.currentCharacter.maxFeatPoints;
                 const wouldUsePoints = this.currentCharacter.usedFeatPoints + cost;
                 
                 if (wouldUsePoints > companionOwnPoints) {
                     // Companion would be borrowing from parent, check if parent has enough
-                    const parent = this.characters.find(char => char.id === this.currentCharacter.parentCharacterId);
+                    const parent = this.getCompanionTrainer(this.currentCharacter);
                     if (parent) {
-                        const parentBasePoints = 6 + parent.experiencePoints;
-                        const parentAvailablePoints = parentBasePoints - parent.usedFeatPoints;
+                        const parentAvailablePoints = this.getTrainerFeatPointsForCompanion(this.currentCharacter);
                         const pointsToBorrow = wouldUsePoints - companionOwnPoints;
                         
                         if (pointsToBorrow > parentAvailablePoints) {
@@ -5838,6 +6152,7 @@ class CharacterSheetApp {
             
             // Create the companion character with tier based on the Companion feat tier
             const companionCharacter = this.createCompanionCharacter(companionName, selectedTier);
+            this.newCompanionForFeat = companionCharacter;
             customDetails = companionName;
             
             // The companion has already been linked to the parent character in createCompanionCharacter
@@ -5911,6 +6226,11 @@ class CharacterSheetApp {
         
         this.currentCharacter.feats.push(feat);
         this.currentCharacter.usedFeatPoints += cost;
+        if (this.newCompanionForFeat) {
+            // Each Companion feat belongs to one companion
+            this.newCompanionForFeat.companionFeatId = feat.id;
+            this.newCompanionForFeat = null;
+        }
         
         // Track parent's own used feat points separately from companion spending
         if (this.currentCharacter.companions && this.currentCharacter.companions.length > 0) {
@@ -5921,7 +6241,7 @@ class CharacterSheetApp {
         }
         
         // Handle Tier 3 companion feat point borrowing from parent
-        if (this.currentCharacter.isCompanion && this.currentCharacter.companionTier === 3) {
+        if (this.currentCharacter.isCompanion && this.getCompanionTier(this.currentCharacter) === 3) {
             const companionOwnPoints = this.currentCharacter.maxFeatPoints;
             if (this.currentCharacter.usedFeatPoints > companionOwnPoints) {
                 // Companion is using parent's feat points - increase parent's used feat points
@@ -6165,6 +6485,21 @@ class CharacterSheetApp {
         if (!databaseFeat) return;
         if (databaseFeat.tiers && newTierInt > databaseFeat.tiers) return;
         
+        // A Tier 3 companion may be using the trainer's feat points: stepping the
+        // Companion feat down would leave it with feats it can no longer pay for
+        if (feat.name === 'Companion' && newTierInt < 3 && !this.currentCharacter.manualSettings) {
+            const borrowing = this.characters.filter(char => char.isCompanion &&
+                this.getCompanionTrainer(char) === this.currentCharacter &&
+                this.getCompanionFeat(char) === feat &&
+                this.getCompanionBorrowedFeatPoints(char) > 0);
+            if (borrowing.length > 0) {
+                this.showNotification(`${borrowing.map(c => c.name).join(', ')} uses ${borrowing.length === 1 ? 'some of your' : 'your'} feat points. Remove those feats from the companion before lowering the Companion feat below Tier III.`, 'error');
+                const dropdown = document.getElementById(`feat-tier-${featId}`);
+                if (dropdown) dropdown.value = feat.tier || 1;
+                return;
+            }
+        }
+
         // Calculate cost changes
         const oldCost = feat.cost || 0;
         const newCost = databaseFeat.cost * newTierInt;
@@ -6229,7 +6564,7 @@ class CharacterSheetApp {
         // Special handling for Companion feat tier changes
         if (feat.name === 'Companion') {
             
-            this.handleCompanionTierChange(feat.tier);
+            this.handleCompanionTierChange(feat.tier, feat);
         }
         
         this.autoSave();
@@ -6360,7 +6695,7 @@ class CharacterSheetApp {
     }
 
     // Handle Companion feat tier changes
-    handleCompanionTierChange(newTier) {
+    handleCompanionTierChange(newTier, companionFeat) {
         
         
         
@@ -6371,8 +6706,10 @@ class CharacterSheetApp {
         }
         
         // Find all companions of the current character
-        const companions = this.characters.filter(char => 
-            char.isCompanion && char.parentCharacterId === this.currentCharacter.id
+        // Only the companion of this Companion feat (the feat can be taken once per companion)
+        const companions = this.characters.filter(char =>
+            char.isCompanion && this.getCompanionTrainer(char) === this.currentCharacter &&
+            (!companionFeat || this.getCompanionFeat(char) === companionFeat)
         );
         
         console.log(`Found ${companions.length} companions:`, companions.map(comp => `${comp.name} (Tier ${comp.companionTier})`));
@@ -6450,7 +6787,7 @@ class CharacterSheetApp {
                 }
                 
                 // Handle Tier 3 companion feat point borrowing from parent (when removing feats)
-                if (this.currentCharacter.isCompanion && this.currentCharacter.companionTier === 3) {
+                if (this.currentCharacter.isCompanion && this.getCompanionTier(this.currentCharacter) === 3) {
                     const companionOwnPoints = this.currentCharacter.maxFeatPoints;
                     const currentUsedPoints = this.currentCharacter.usedFeatPoints;
                     
@@ -6569,19 +6906,8 @@ class CharacterSheetApp {
         } else if (this.currentCharacter.isCompanion && this.currentCharacter.maxFeatPoints !== undefined) {
             // Companion: use the pre-calculated maximum (based on tier)
             // For Tier 3 companions, add available parent feat points
-            if (this.currentCharacter.companionTier === 3) {
-                const parent = this.characters.find(char => char.id === this.currentCharacter.parentCharacterId);
-                if (parent) {
-                    const parentBasePoints = 6 + parent.experiencePoints;
-                    const parentOwnUsedPoints = parent.ownUsedFeatPoints || 0;
-                    const parentAvailableForCompanion = parentBasePoints - parentOwnUsedPoints;
-                    const companionOwnPoints = this.currentCharacter.maxFeatPoints;
-                    // Companion can use their own points + parent's available points (total - parent's own used)
-                    availablePoints = companionOwnPoints + Math.max(0, parentAvailableForCompanion);
-                    
-                } else {
-                    availablePoints = this.currentCharacter.maxFeatPoints;
-                }
+            if (this.getCompanionTier(this.currentCharacter) === 3) {
+                availablePoints = this.getCharacterAvailableFeatPoints(this.currentCharacter);
             } else {
                 availablePoints = this.currentCharacter.maxFeatPoints;
             }
@@ -6592,6 +6918,7 @@ class CharacterSheetApp {
                 
             }
         }
+        this.syncCompanionFeatPointCounters(this.currentCharacter);
         const usedPoints = this.currentCharacter.usedFeatPoints;
         const remainingPoints = availablePoints - usedPoints;
         
@@ -7286,11 +7613,14 @@ class CharacterSheetApp {
             this.onTierSelectionChange();
         } else {
             tierSelect.disabled = false;
-            this.onTierSelectionChange(); // no tier chosen yet: reset cost and the add button
+            // Preselect the lowest tier on offer (usually Tier I) to save a click;
+            // an unmet one stays selected so the warning says what is missing
+            const firstTier = Array.from(tierSelect.options).find(option => !option.disabled && option.value !== '');
+            if (firstTier) tierSelect.value = firstTier.value;
+            this.onTierSelectionChange(); // update cost and the add button
         }
         
-        // Add event listener for tier selection
-        tierSelect.addEventListener('change', () => this.onTierSelectionChange());
+        // The change listener is registered once in setup
         this.updateFeatRequirementWarning();
     }
 
@@ -11208,6 +11538,9 @@ class CharacterSheetApp {
         }
         if (character.usedFeatPoints === undefined) character.usedFeatPoints = 0;
         if (character.archetype === undefined) character.archetype = '';
+        if (character.companionTier !== undefined && character.companionTier !== null) {
+            character.companionTier = Number(character.companionTier) || character.companionTier;
+        }
         this.ensureFeatIds(character);
         this.migrateLegacyFields(character);
         this.migrateAdvantageDisadvantageCounts(character);
@@ -12400,6 +12733,7 @@ class CharacterSheetApp {
         this.customBoons.forEach(boon => {
             const card = document.createElement('div');
             card.className = 'custom-entry-card';
+            card._olOption = { type: 'boon', item: boon };
             card.innerHTML = `
                 <div class="custom-entry-main">
                     <div class="custom-entry-title">${boon.name}</div>
@@ -12422,6 +12756,7 @@ class CharacterSheetApp {
             `;
             grid.appendChild(card);
         });
+        if (this.optionsFilterActive) this.applyOptionsFilter();
     }
 
     // Populate custom banes grid in Options List page
@@ -12439,6 +12774,7 @@ class CharacterSheetApp {
         this.customBanes.forEach(bane => {
             const card = document.createElement('div');
             card.className = 'custom-entry-card';
+            card._olOption = { type: 'bane', item: bane };
             card.innerHTML = `
                 <div class="custom-entry-main">
                     <div class="custom-entry-title">${bane.name}</div>
@@ -12461,6 +12797,7 @@ class CharacterSheetApp {
             `;
             grid.appendChild(card);
         });
+        if (this.optionsFilterActive) this.applyOptionsFilter();
     }
 
     // Export custom boons and banes as file
