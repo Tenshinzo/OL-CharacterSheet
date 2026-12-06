@@ -6,7 +6,7 @@
      .character-header            name · archetype · level/XP seals · save/edit
      .character-content
        .sheet-sidebar             fixed column (wide screens)
-         .sheet-vitals            health bar + the three defenses, always shown
+         .sheet-vitals            health bar + legend points, always shown
          #statsSection            identity (edit mode) + attributes
        .character-navigation      tabs
        .sheet-main                one .content-section per tab
@@ -313,18 +313,20 @@
     color: var(--ink-soft);
 }
 
-.defense-grid {
+.legend-track {
     display: grid;
-    grid-template-columns: repeat(3, minmax(0, 1fr));
+    gap: var(--s1);
+    justify-items: center;
+}
+
+.legend-track .legend-points-display {
+    justify-content: center;
+    flex-wrap: wrap;
     gap: var(--s2);
 }
 
-/* Shield: square top, rounded bottom. */
-.defense-card {
-    padding: var(--s2) var(--s1) var(--s3);
-    background: var(--surface);
-    border: 1px solid var(--ink-soft);
-    border-radius: var(--radius) var(--radius) 45% 45% / var(--radius) var(--radius) 28% 28%;
+.legend-track .stat-value {
+    font-size: var(--text-lg);
 }
 
 .defense-note {
@@ -502,6 +504,29 @@
 
 .custom-health-buff {
     margin-left: auto;
+}
+
+/* Defense panels: name on the left, the score as a shield on the right
+   (square top, rounded bottom). */
+.defense-head {
+    display: flex;
+    align-items: flex-start;
+    justify-content: space-between;
+    gap: var(--s3);
+    margin-bottom: var(--s2);
+}
+
+.defense-score {
+    min-width: 3.5rem;
+    padding: var(--s1) var(--s2) var(--s2);
+    text-align: center;
+    background: var(--surface);
+    border: 1px solid var(--ink-soft);
+    border-radius: var(--radius) var(--radius) 45% 45% / var(--radius) var(--radius) 28% 28%;
+}
+
+.defense-score .manual-override-input {
+    width: 4rem;
 }
 
 .defense-breakdown {

@@ -1742,6 +1742,39 @@ select option.is-taken {
     border-color: var(--ink);
 }
 
+/* Legend point track: ten small brass diamonds, filled up to the current
+   number (.is-filled). A pip is a button: clicking sets the points. */
+.legend-pips {
+    display: inline-flex;
+    flex-wrap: wrap;
+    gap: 3px;
+}
+
+.legend-pip {
+    width: 0.7rem;
+    height: 0.7rem;
+    padding: 0;
+    background: transparent;
+    border: 1px solid var(--brass-dark);
+    transform: rotate(45deg);
+    cursor: pointer;
+    transition: background-color 0.12s;
+}
+
+.legend-pip.is-filled {
+    background: var(--brass);
+    border-color: var(--brass-dark);
+}
+
+.legend-pip:hover {
+    background: var(--brass-light);
+}
+
+.legend-pip:focus-visible {
+    outline: 2px solid var(--brass);
+    outline-offset: 2px;
+}
+
 /* Small clickable feat marker (emoji) next to a value. */
 .feat-icon,
 .feat-indicator {
